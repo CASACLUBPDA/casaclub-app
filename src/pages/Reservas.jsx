@@ -155,7 +155,7 @@ export default function Reservas() {
             <table className="tabla"><thead><tr><th>Mesa</th><th>Nombre</th><th className="n">Pax</th><th className="n">Gasto</th><th className="n">Señal</th><th>Estado</th></tr></thead>
               <tbody>{reservas?.map((r) => <tr key={r.id} onClick={() => setEdit(r)} style={{ cursor: 'pointer', opacity: r.estado === 'cancelada' ? .5 : 1 }}>
                 <td><strong>{r.mesa || '—'}</strong></td><td>{r.nombre}<div className="mut">{r.telefono}{r.promotor_id ? ' · ' + pm[r.promotor_id] : ''}</div></td><td className="n">{r.personas}</td><td className="n">{fmtEur(r.importe)}</td>
-                <td className="n">{Number(r.pago_previo) > 0 ? fmtEur(r.pago_previo) : '—'}<div className="mut">{r.metodo_pago}</div></td><td><span className={'chip ' + r.estado}>{r.estado}</span></td></tr>)}</tbody></table>}
+                <td className="n">{Number(r.pago_previo) > 0 ? fmtEur(r.pago_previo) : '—'}<div className="mut">{r.metodo_pago}</div></td><td><span className={'chip ' + r.estado}>{r.walk_in ? 'walk-in' : r.estado}</span>{(Number(r.pago_puerta_efectivo) + Number(r.pago_puerta_visa)) > 0 && <div className="mut" style={{ fontSize: '.78rem' }}>Puerta: {Number(r.pago_puerta_efectivo) > 0 ? '💶' + fmtEur(r.pago_puerta_efectivo) + ' ' : ''}{Number(r.pago_puerta_visa) > 0 ? '💳' + fmtEur(r.pago_puerta_visa) : ''}</div>}</td></tr>)}</tbody></table>}
           <h3 style={{ marginTop: '1rem' }}>Precios ({tarifa?.nombre}{dow ? '' : ''})</h3>
           <div className="fila">{mesas.filter((m) => m.precio > 0).map((m) => <span key={m.id} className="chip" style={{ background: ocupadas[m.codigo] ? '#ccc' : undefined }}>{m.codigo}: {fmtEur(m.precio)}</span>)}</div>
         </div>

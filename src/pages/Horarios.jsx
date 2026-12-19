@@ -3,6 +3,9 @@ import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
 import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO } from '../lib'
 
+const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Limpieza: '#6b675e' }
+const colorZona = (z) => ZC[z] || '#8a7f6a'
+const iniciales = (t) => (((t?.nombre || '?')[0] || '') + ((t?.apellidos || '')[0] || '')).toUpperCase()
 const sumarDias = (iso, n) => isoDate(new Date(new Date(iso + 'T12:00:00').getTime() + n * 864e5))
 
 function TurnoForm({ turno, trabajadores, eventos, onClose }) {
@@ -71,32 +74,78 @@ export default function Horarios() {
     setMsg(`${prev.length} turnos copiados.`); recargar()
   }
 
+  const hoy = hoyISO()
+  const hm = (t) => t?.slice(0, 5) || ''
+  const proximo = (data || []).filter((h) => h.trabajador_id === me.id && h.fecha >= hoy).sort((a, b) => (a.fecha + a.hora_inicio).localeCompare(b.fecha + b.hora_inicio))[0]
+  const diasCon = dias.filter((d) => (data || []).some((h) => h.fecha === d) || (eventos || []).some((e) => e.fecha === d))
+  const irA = (d) => document.getElementById('dia-' + d)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
   return (
     <>
       <div className="fila entre"><h1>Horarios</h1>
         {es.gestor && <div className="fila"><button className="btn sec peq" onClick={copiarSemana}>Copiar semana anterior</button><button className="btn peq" onClick={() => setEdit({ fecha: lunes })}>+ Turnos</button></div>}</div>
-      <div className="fila" style={{ marginBottom: '1rem' }}>
-        <button className="btn sec peq" onClick={() => setLunes(sumarDias(lunes, -7))}>←</button>
-        <strong>{fmtFecha(lunes, { day: 'numeric', month: 'short' })} – {fmtFecha(domingo, { day: 'numeric', month: 'short', year: 'numeric' })}</strong>
-        <button className="btn sec peq" onClick={() => setLunes(sumarDias(lunes, 7))}>→</button>
-        <button className="btn sec peq" onClick={() => setLunes(lunesDe(new Date()))}>Hoy</button>
+
+      {proximo && (
+        <div className="hz-hero">
+          <div className="hz-hero-l">Tu próximo turno</div>
+          <div className="hz-hero-d">{cap(fmtFecha(proximo.fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
+          <div className="hz-hero-h">{hm(proximo.hora_inicio)} – {hm(proximo.hora_fin)}</div>
+          <div className="hz-hero-z">📍 {proximo.zona || 'Sin zona'}</div>
+        </div>)}
+
+      <div className="hz-semana">
+        <button className="hz-flecha" onClick={() => setLunes(sumarDias(lunes, -7))} aria-label="Semana anterior">‹</button>
+        <div className="hz-dias">
+          {dias.map((d) => {
+            const n = (data || []).filter((h) => h.fecha === d).length
+            const fiesta = (eventos || []).some((e) => e.fecha === d)
+            const mio = (data || []).some((h) => h.fecha === d && h.trabajador_id === me.id)
+            return (
+              <button key={d} className={'hz-dia' + (d === hoy ? ' hoy' : '') + (n ? ' con' : '') + (mio ? ' mio' : '')} onClick={() => irA(d)}>
+                <span className="hz-dia-s">{fmtFecha(d, { weekday: 'short' }).replace('.', '').slice(0, 3)}</span>
+                <span className="hz-dia-n">{new Date(d + 'T12:00:00').getDate()}</span>
+                <span className="hz-dia-p">{fiesta ? '🎉' : n ? '•' : ''}</span>
+              </button>)
+          })}
+        </div>
+        <button className="hz-flecha" onClick={() => setLunes(sumarDias(lunes, 7))} aria-label="Semana siguiente">›</button>
       </div>
+      <div className="fila" style={{ justifyContent: 'center', marginBottom: '1rem' }}>
+        <span className="mut">{fmtFecha(lunes, { day: 'numeric', month: 'short' })} – {fmtFecha(domingo, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+        {!dias.includes(hoy) && <button className="btn sec peq" onClick={() => setLunes(lunesDe(new Date()))}>Volver a hoy</button>}
+      </div>
+
       {msg && <div className="okmsg">{msg}</div>}
-      {data && data.length === 0 && <Vacio>{es.gestor ? 'No hay turnos esta semana. Pulsa “+ Turnos” para añadirlos.' : 'Todavía no hay turnos esta semana.'}</Vacio>}
+      {data && diasCon.length === 0 && <Vacio>{es.gestor ? 'No hay turnos esta semana. Pulsa “+ Turnos” para añadirlos.' : 'Todavía no hay turnos esta semana.'}</Vacio>}
       <div className="grid g2">
-        {dias.map((d) => {
+        {diasCon.map((d) => {
           const ts = (data || []).filter((h) => h.fecha === d)
           const ev = (eventos || []).filter((e) => e.fecha === d)
-          if (!ts.length && !ev.length) return null
           const porZona = {}; ts.forEach((h) => { (porZona[h.zona || 'Sin zona'] ||= []).push(h) })
+          const fecha = new Date(d + 'T12:00:00')
           return (
-            <div key={d} className="card">
-              <div className="fila entre"><h3>{cap(fmtFecha(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</h3>{es.gestor && <button className="btn sec peq" onClick={() => setEdit({ fecha: d })}>+</button>}</div>
-              {ev.map((e) => <div key={e.id} className="chip" style={{ background: 'var(--amarillo)', marginBottom: '.4rem' }}>🎉 {e.nombre}</div>)}
+            <div key={d} id={'dia-' + d} className={'hz-card' + (d === hoy ? ' hoy' : '')}>
+              <div className="hz-cab">
+                <div className="hz-num"><span>{fecha.getDate()}</span><small>{fmtFecha(d, { month: 'short' }).replace('.', '')}</small></div>
+                <div style={{ flex: 1 }}>
+                  <div className="hz-sem">{cap(fmtFecha(d, { weekday: 'long' }))}{d === hoy && <span className="hz-hoy">HOY</span>}</div>
+                  <div className="mut">{ts.length} {ts.length === 1 ? 'persona' : 'personas'} trabajando</div>
+                </div>
+                {es.gestor && <button className="btn sec peq" onClick={() => setEdit({ fecha: d })}>+</button>}
+              </div>
+              {ev.map((e) => <div key={e.id} className="hz-fiesta">🎉 {e.nombre}</div>)}
               {Object.entries(porZona).map(([z, hs]) => (
-                <div key={z} style={{ marginBottom: '.5rem' }}><div className="mut" style={{ fontWeight: 700 }}>{z}</div>
-                  {hs.map((h) => <div key={h.id} className="fila entre" style={{ padding: '.2rem 0', cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
-                    <span style={{ fontWeight: h.trabajador_id === me.id ? 800 : 400 }}>{nombreCompleto(tm[h.trabajador_id]) || '—'}{h.trabajador_id === me.id ? ' (tú)' : ''}</span><span className="mut">{h.hora_inicio?.slice(0, 5)}–{h.hora_fin?.slice(0, 5)}</span></div>)}
+                <div key={z} className="hz-zona" style={{ '--zc': colorZona(z) }}>
+                  <div className="hz-zona-t">{z}</div>
+                  {hs.map((h) => {
+                    const t = tm[h.trabajador_id]; const yo = h.trabajador_id === me.id
+                    return (
+                      <div key={h.id} className={'hz-per' + (yo ? ' yo' : '')} style={{ cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
+                        <span className="hz-av">{iniciales(t)}</span>
+                        <span className="hz-nom">{nombreCompleto(t) || '—'}{yo && <em> · tú</em>}</span>
+                        <span className="hz-hora">{hm(h.hora_inicio)}–{hm(h.hora_fin)}</span>
+                      </div>)
+                  })}
                 </div>))}
             </div>)
         })}

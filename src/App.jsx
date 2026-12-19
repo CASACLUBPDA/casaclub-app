@@ -11,6 +11,7 @@ import Programacion from './pages/Programacion'
 import Pedidos from './pages/Pedidos'
 import Nominas from './pages/Nominas'
 import Reservas from './pages/Reservas'
+import Puerta from './pages/Puerta'
 import Facturacion from './pages/Facturacion'
 import GastoPersonal from './pages/GastoPersonal'
 import Personal from './pages/Personal'
@@ -26,6 +27,7 @@ const MENU = [
   { to: '/programacion', label: 'Programación', i: '🎉', ver: () => true },
   { to: '/pedidos', label: 'Pedidos office', i: '📦', ver: (m) => m.rol !== 'externo' },
   { to: '/nominas', label: 'Nóminas', i: '💶', ver: (m) => m.rol !== 'externo' },
+  { to: '/puerta', label: 'Puerta VIP', i: '🚪', ver: () => true },
   { to: '/reservas', label: 'Reservas VIP', i: '🍾', ver: (m) => m.acceso_vip || ['directora', 'encargado'].includes(m.rol) },
   { sep: 'Dirección', ver: (m) => ['directora', 'encargado'].includes(m.rol) || m.gestion_vip },
   { to: '/facturacion', label: 'Facturación', i: '📊', ver: (m) => m.rol === 'directora' },
@@ -120,6 +122,7 @@ export default function App() {
             <Route path="/programacion" element={<Programacion />} />
             {me.rol !== 'externo' && <Route path="/pedidos" element={<Pedidos />} />}
             {me.rol !== 'externo' && <Route path="/nominas" element={<Nominas />} />}
+            <Route path="/puerta" element={<Puerta />} />
             {es.vip && <Route path="/reservas" element={<Reservas />} />}
             {es.admin && <Route path="/facturacion" element={<Facturacion />} />}
             {es.admin && <Route path="/gasto-personal" element={<GastoPersonal />} />}
