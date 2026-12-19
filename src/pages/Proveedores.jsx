@@ -30,11 +30,11 @@ function PedidoForm({ pedido, proveedores, productos, onClose }) {
   async function cargarBarras() {
     const ps = await q(supabase.from('pedidos').select('*, pedido_items(*)').eq('estado', 'pendiente'))
     const agg = {}
-    ps.forEach((p) => p.pedido_items.forEach((i) => { const k = i.producto.trim(); (agg[k] ||= { producto: k, cantidad: 0, zonas: new Set() }); agg[k].cantidad += n(i.cantidad); agg[k].zonas.add(p.zona) }))
+    ps.forEach((p) => p.pedido_items.forEach((i) => { const k = i.producto.trim() + '|' + (i.unidad || ''); (agg[k] ||= { producto: i.producto.trim(), unidad_barra: i.unidad || '', cantidad: 0, zonas: new Set() }); agg[k].cantidad += n(i.cantidad); agg[k].zonas.add(p.zona) }))
     setBarras(Object.values(agg).map((a) => ({ ...a, zonas: [...a.zonas].join(', '), sel: !v.proveedor_id || prods.some((p) => p.nombre === a.producto) })))
   }
   function anadirBarras() {
-    const nuevos = barras.filter((b) => b.sel).map((b) => { const pr = productos.find((p) => p.nombre === b.producto); return { producto: b.producto, cantidad: b.cantidad, unidad: pr?.unidad || '', precio: pr?.precio_coste || '' } })
+    const nuevos = barras.filter((b) => b.sel).map((b) => { const pr = productos.find((p) => p.nombre === b.producto); const mismaUnidad = !b.unidad_barra || (pr?.unidad || '').startsWith(b.unidad_barra.slice(0, 4)); return { producto: b.producto, cantidad: b.cantidad, unidad: b.unidad_barra || pr?.unidad || '', precio: mismaUnidad ? pr?.precio_coste || '' : '' } })
     setItems([...items.filter((i) => i.producto), ...nuevos]); setBarras(null)
   }
   async function guardar(estado) {
@@ -75,7 +75,7 @@ function PedidoForm({ pedido, proveedores, productos, onClose }) {
       <div className="fila entre" style={{ marginTop: '.8rem' }}><label style={{ margin: 0 }}>Productos</label><button className="btn sec peq" onClick={cargarBarras}>+ Añadir lo que han pedido las barras</button></div>
       {barras && <div className="card" style={{ marginTop: '.5rem' }}>
         {barras.length === 0 ? <p className="mut">No hay pedidos de barras pendientes.</p> : <>
-          {barras.map((b, i) => <label key={i} className="fila" style={{ margin: 0, color: 'var(--tinta)', fontWeight: 500 }}><input type="checkbox" style={{ width: 'auto' }} checked={b.sel} onChange={(e) => setBarras(barras.map((x, j) => (j === i ? { ...x, sel: e.target.checked } : x)))} /> {b.cantidad}× {b.producto} <span className="mut">({b.zonas})</span></label>)}
+          {barras.map((b, i) => <label key={i} className="fila" style={{ margin: 0, color: 'var(--tinta)', fontWeight: 500 }}><input type="checkbox" style={{ width: 'auto' }} checked={b.sel} onChange={(e) => setBarras(barras.map((x, j) => (j === i ? { ...x, sel: e.target.checked } : x)))} /> {b.cantidad} {b.unidad_barra || '×'} {b.producto} <span className="mut">({b.zonas})</span></label>)}
           <button className="btn peq" style={{ marginTop: '.5rem' }} onClick={anadirBarras}>Añadir al pedido</button></>}
       </div>}
       <datalist id="prodsprov">{prods.map((p) => <option key={p.id} value={p.nombre}>{p.unidad || ''} {p.precio_coste ? fmtEur(p.precio_coste) : ''}</option>)}</datalist>

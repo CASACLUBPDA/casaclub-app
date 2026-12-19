@@ -54,11 +54,10 @@ export default function Horarios() {
   const [edit, setEdit] = useState(null)
   const [msg, setMsg] = useState(null)
   const domingo = sumarDias(lunes, 6)
-  const { data: trab } = useCarga(() => es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')) : Promise.resolve([me]), [])
+  const { data: trab } = useCarga(() => es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')) : q(supabase.rpc('equipo')), [])
   const { data: eventos } = useCarga(() => q(supabase.from('eventos').select('*').gte('fecha', sumarDias(lunes, -7)).order('fecha')), [lunes])
   const { data, recargar } = useCarga(() => {
     let x = supabase.from('horarios').select('*').gte('fecha', lunes).lte('fecha', domingo).order('hora_inicio')
-    if (!es.gestor) x = x.eq('trabajador_id', me.id)
     return q(x)
   }, [lunes])
   const tm = Object.fromEntries((trab || []).map((t) => [t.id, t]))
@@ -83,7 +82,7 @@ export default function Horarios() {
         <button className="btn sec peq" onClick={() => setLunes(lunesDe(new Date()))}>Hoy</button>
       </div>
       {msg && <div className="okmsg">{msg}</div>}
-      {data && data.length === 0 && <Vacio>{es.gestor ? 'No hay turnos esta semana. Pulsa “+ Turnos” para añadirlos.' : 'No tienes turnos esta semana.'}</Vacio>}
+      {data && data.length === 0 && <Vacio>{es.gestor ? 'No hay turnos esta semana. Pulsa “+ Turnos” para añadirlos.' : 'Todavía no hay turnos esta semana.'}</Vacio>}
       <div className="grid g2">
         {dias.map((d) => {
           const ts = (data || []).filter((h) => h.fecha === d)
@@ -97,7 +96,7 @@ export default function Horarios() {
               {Object.entries(porZona).map(([z, hs]) => (
                 <div key={z} style={{ marginBottom: '.5rem' }}><div className="mut" style={{ fontWeight: 700 }}>{z}</div>
                   {hs.map((h) => <div key={h.id} className="fila entre" style={{ padding: '.2rem 0', cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
-                    <span>{nombreCompleto(tm[h.trabajador_id]) || '—'}</span><span className="mut">{h.hora_inicio?.slice(0, 5)}–{h.hora_fin?.slice(0, 5)}</span></div>)}
+                    <span style={{ fontWeight: h.trabajador_id === me.id ? 800 : 400 }}>{nombreCompleto(tm[h.trabajador_id]) || '—'}{h.trabajador_id === me.id ? ' (tú)' : ''}</span><span className="mut">{h.hora_inicio?.slice(0, 5)}–{h.hora_fin?.slice(0, 5)}</span></div>)}
                 </div>))}
             </div>)
         })}

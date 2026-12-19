@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 export const ZONAS_PEDIDO = ['Barra 1', 'Barra 2', 'VIP', 'Barra VIP terraza', 'Barra terraza', "Barra Tiffany's"]
 export const ZONAS = ['Taquilla', ...ZONAS_PEDIDO, 'Office', 'Frankfurts', 'Shisha', 'Guardarropa', 'Seguridad', 'Limpieza', 'RRPP', 'Marketing', 'DJ', 'Dirección', 'Sala']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
-export const ROLES = { directora: 'Directora', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
+export const ROLES = { directora: 'Dirección (acceso total)', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
 export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 })
