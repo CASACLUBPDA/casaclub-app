@@ -5,7 +5,7 @@ import { fmtEur, q, ZONAS, ROLES, TIPO_PAGO, nombreCompleto, CATEGORIAS } from '
 
 function Ficha({ t, onClose }) {
   const { es } = useApp()
-  const [v, setV] = useState({ rol: 'trabajador', tipo_pago: 'hora', precio: 0, activo: true, acceso_vip: false, ...t })
+  const [v, setV] = useState({ rol: 'trabajador', contrato: 'Fijo discontinuo', tipo_pago: 'hora', precio: 0, activo: true, acceso_vip: false, ...t })
   const { data: priv } = useCarga(() => t.id && es.admin ? q(supabase.from('trabajadores_privado').select('*').eq('trabajador_id', t.id).maybeSingle()) : Promise.resolve(null), [t.id])
   const [p, setP] = useState(null)
   const pv = p || priv || {}
@@ -42,6 +42,7 @@ function Ficha({ t, onClose }) {
         <div><label>Posición habitual</label>{inp('puesto', { list: 'posiciones', placeholder: 'Elige o escribe' })}<datalist id="posiciones">{(CATEGORIAS[v.zona] || Object.values(CATEGORIAS).flat()).map((c) => <option key={c} value={c} />)}</datalist></div>
         <div><label>Permisos en la app</label><select value={v.rol} onChange={set('rol')} disabled={ro}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label>Empresa externa (si no es de plantilla)</label>{inp('empresa', { placeholder: 'Ej. empresa de seguridad' })}</div>
+        <div><label>Tipo de contrato</label><select value={v.contrato || ''} onChange={set('contrato')} disabled={ro}><option value="">—</option>{['Fijo discontinuo', 'Indefinido', 'Temporal', 'Externo (factura)'].map((c) => <option key={c}>{c}</option>)}</select></div>
         <div><label>Forma de pago</label><select value={v.tipo_pago} onChange={set('tipo_pago')} disabled={ro}>{Object.entries(TIPO_PAGO).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label>Precio ({v.tipo_pago === 'hora' ? '€/hora' : v.tipo_pago === 'sesion' ? '€/sesión' : '€/mes'})</label>{inp('precio', { type: 'number', step: '0.01' })}</div>
       </div>
