@@ -4,7 +4,7 @@ import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
 import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, CATEGORIAS, posicionDe, etiquetaPosicion } from '../lib'
 
-const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Guardarropa: '#9C6ADE', Limpieza: '#6b675e', Office: '#4E7D8C', Dirección: '#D9521A', 'Relaciones públicas': '#E05297', Frankfurt: '#A0522D' }
+const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Guardarropa: '#9C6ADE', Limpieza: '#6b675e', Office: '#4E7D8C', Dirección: '#D9521A', 'Relaciones públicas': '#E05297', Frankfurt: '#A0522D', DJ: '#5B3FD6' }
 const ordenZona = (z) => { const i = ZONAS.indexOf(z); return i < 0 ? 99 : i }
 const ordenPos = (h) => { const l = CATEGORIAS[h.zona] || []; const i = l.indexOf(h.posicion); return i < 0 ? 99 : i }
 const colorZona = (z) => ZC[z] || '#8a7f6a'

@@ -17,6 +17,7 @@ export const CATEGORIAS = {
   Dirección: ['Directora', 'Subdirector/a'],
   'Relaciones públicas': ['Relaciones públicas interno'],
   Frankfurt: ['Cocina'],
+  DJ: ['DJ sala principal', 'DJ'],
 }
 export const POSICIONES = Object.entries(CATEGORIAS).map(([g, p]) => ({ g, p }))
 // Posición habitual a partir del puesto de la ficha
@@ -26,6 +27,8 @@ export function posicionDe(t) {
   if (/director/.test(x)) return 'Directora'
   if (/relaciones|rrpp/.test(x)) return 'Relaciones públicas interno'
   if (/cociner|frankfurt/.test(x)) return 'Cocina'
+  if (/dj sala principal/.test(x)) return 'DJ sala principal'
+  if (/\bdj\b/.test(x)) return 'DJ'
   if (/vip manager/.test(x)) return 'VIP manager'
   if (/host/.test(x)) return 'Hostess'
   if (/jefe de puerta|jefe de seguridad/.test(x)) return 'Jefe de seguridad'
@@ -46,7 +49,7 @@ export function posicionDe(t) {
 export const esSeguridad = (pos) => /seguridad|vigilante|controlador/i.test(pos || '')
 export const etiquetaPosicion = (pos, t) => (pos ? pos + (esSeguridad(pos) ? (t?.rol === 'externo' ? ' · externa' : ' · interna') : '') : '')
 
-export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha', 'Marketing', 'DJ']
+export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha', 'Marketing']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
 export const ROLES = { directora: 'Dirección (acceso total)', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
 export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }
