@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error } from '../ui'
-import { fmtEur, q, ZONAS, ROLES, TIPO_PAGO, nombreCompleto } from '../lib'
+import { fmtEur, q, ZONAS, ROLES, TIPO_PAGO, nombreCompleto, CATEGORIAS } from '../lib'
 
 function Ficha({ t, onClose }) {
   const { es } = useApp()
@@ -38,10 +38,9 @@ function Ficha({ t, onClose }) {
       <div className="grid g2">
         <div><label>Nombre</label>{inp('nombre')}</div><div><label>Apellidos</label>{inp('apellidos')}</div>
         <div><label>Email (para entrar en la app y recibir nóminas)</label>{inp('email', { type: 'email' })}</div><div><label>Teléfono</label>{inp('telefono')}</div>
-        <div><label>Puesto</label>{inp('puesto')}</div>
-        <div><label>Zona</label><select value={v.zona || ''} onChange={set('zona')} disabled={ro}><option value="">—</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
-        <div><label>Categoría</label>{inp('categoria', { list: 'cats' })}<datalist id="cats">{ZONAS.map((c) => <option key={c} value={c} />)}</datalist></div>
-        <div><label>Rol en la app</label><select value={v.rol} onChange={set('rol')} disabled={ro}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <div><label>Categoría</label><select value={v.zona || ''} onChange={(e) => setV({ ...v, zona: e.target.value, categoria: e.target.value })} disabled={ro}><option value="">—</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
+        <div><label>Posición habitual</label>{inp('puesto', { list: 'posiciones', placeholder: 'Elige o escribe' })}<datalist id="posiciones">{(CATEGORIAS[v.zona] || Object.values(CATEGORIAS).flat()).map((c) => <option key={c} value={c} />)}</datalist></div>
+        <div><label>Permisos en la app</label><select value={v.rol} onChange={set('rol')} disabled={ro}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label>Empresa externa (si no es de plantilla)</label>{inp('empresa', { placeholder: 'Ej. empresa de seguridad' })}</div>
         <div><label>Forma de pago</label><select value={v.tipo_pago} onChange={set('tipo_pago')} disabled={ro}>{Object.entries(TIPO_PAGO).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label>Precio ({v.tipo_pago === 'hora' ? '€/hora' : v.tipo_pago === 'sesion' ? '€/sesión' : '€/mes'})</label>{inp('precio', { type: 'number', step: '0.01' })}</div>
@@ -91,7 +90,7 @@ export default function Personal() {
           <tbody>{lista.map((t) => <tr key={t.id} onClick={() => setEdit(t)} style={{ cursor: 'pointer', opacity: t.activo ? 1 : .5 }}>
             <td><strong>{nombreCompleto(t)}</strong><div className="mut">{t.email || 'sin email'}</div></td><td>{t.puesto}</td><td>{t.zona}</td><td>{t.categoria}{t.empresa && <div className="mut">{t.empresa}</div>}</td>
             {es.admin && <td className="n">{fmtEur(t.precio)}<div className="mut">{TIPO_PAGO[t.tipo_pago]}</div></td>}
-            <td>{t.user_id ? <span className="chip entregado">sí</span> : <span className="chip">no</span>} {t.rol !== 'trabajador' && <span className="chip">{ROLES[t.rol]}</span>}</td></tr>)}</tbody></table>
+            <td>{t.user_id ? <span className="chip entregado">sí</span> : <span className="chip">no</span>} {t.rol !== 'trabajador' && <span className="chip">{ROLES[t.rol]?.split(':')[0]}</span>}</td></tr>)}</tbody></table>
       </div>
       {edit && <Ficha t={edit} onClose={(ok) => { setEdit(null); ok && recargar() }} />}
     </>

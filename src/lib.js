@@ -51,7 +51,7 @@ export const etiquetaPosicion = (pos, t) => (pos ? pos + (esSeguridad(pos) ? (t?
 
 export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha', 'Marketing']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
-export const ROLES = { directora: 'Dirección (acceso total)', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
+export const ROLES = { directora: 'Dirección: acceso total', encargado: 'Encargado/a: personal, horarios, pedidos, proveedores, VIP', trabajador: 'Trabajador/a: lo suyo + horarios de todos', externo: 'Externo: fichaje y horarios' }
 export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 })

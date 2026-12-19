@@ -10,14 +10,15 @@ export default function GastoPersonal() {
   const [edit, setEdit] = useState(null); const [err, setErr] = useState(null)
   const desde = mes + '-01', hasta = finMes(new Date(desde + 'T12:00:00'))
   const { data, recargar } = useCarga(async () => {
-    const [cierres, facturas, periodo, trab, fich] = await Promise.all([
+    const [cierres, facturas, periodo, resumen, trab, fich] = await Promise.all([
       q(supabase.from('cierres').select('fecha, cierre_lineas(total,sistema)').gte('fecha', desde).lte('fecha', hasta)),
       q(supabase.from('facturas_externas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha')),
-      q(supabase.from('periodos_nomina').select('*, nomina_lineas(total)').eq('mes', desde).maybeSingle()),
+      q(supabase.from('periodos_nomina').select('*, nomina_lineas(total, trabajador_id)').eq('mes', desde).maybeSingle()),
+      q(supabase.from('nominas_resumen').select('*').eq('mes', desde).maybeSingle()),
       q(supabase.from('trabajadores').select('*')),
       q(supabase.from('fichajes').select('*').not('salida', 'is', null).gte('entrada', desde + 'T06:00:00').lte('entrada', isoDate(new Date(new Date(hasta + 'T12:00:00').getTime() + 864e5)) + 'T06:00:00')),
     ])
-    return { cierres, facturas, periodo, trab, fich }
+    return { cierres, facturas, periodo, resumen, trab, fich }
   }, [mes])
   if (!data) return <h1>% Gasto de personal</h1>
   const tm = Object.fromEntries(data.trab.map((t) => [t.id, t]))
@@ -27,7 +28,19 @@ export default function GastoPersonal() {
   const ext = data.facturas.reduce((s, f) => s + n(f.importe), 0)
   const estFich = data.fich.reduce((s, f) => s + costeFichaje(f, tm[f.trabajador_id]), 0)
   const cerrado = data.periodo?.cerrado
-  const nominas = cerrado ? data.periodo.nomina_lineas.reduce((s, l) => s + n(l.total), 0) : estFich + mensuales
+  const pagosApp = cerrado ? data.periodo.nomina_lineas.reduce((s, l) => s + n(l.total), 0) : estFich + mensuales
+  // Lo que la app calcula que cobra cada persona (horas × tarifa, sesiones o sueldo fijo)
+  const porPersona = {}
+  if (cerrado) data.periodo.nomina_lineas.forEach((l) => { porPersona[l.trabajador_id] = (porPersona[l.trabajador_id] || 0) + n(l.total) })
+  else {
+    data.fich.forEach((f) => { porPersona[f.trabajador_id] = (porPersona[f.trabajador_id] || 0) + costeFichaje(f, tm[f.trabajador_id]) })
+    data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && t.rol !== 'externo').forEach((t) => { porPersona[t.id] = (porPersona[t.id] || 0) + n(t.precio) })
+  }
+  // Con resumen de la gestoría: coste empresa de las nóminas + lo que se paga por encima del líquido de nómina
+  const res = data.resumen
+  const liqRes = {}; (res?.lineas || []).forEach((l) => { if (l.trabajador_id) liqRes[l.trabajador_id] = (liqRes[l.trabajador_id] || 0) + n(l.liquido) })
+  const extraFuera = res ? Object.entries(porPersona).reduce((s, [id, v]) => s + Math.max(0, v - (liqRes[id] || 0)), 0) : 0
+  const nominas = res ? n(res.coste_total) + extraFuera : pagosApp
   const coste = nominas + ext
   // semanas
   const semanas = {}
@@ -36,8 +49,8 @@ export default function GastoPersonal() {
   data.fich.forEach((f) => { const d = new Date(f.entrada); d.setHours(d.getHours() - 8); const k = key(d); (semanas[k] ||= { f: 0, p: 0, e: 0 }).p += costeFichaje(f, tm[f.trabajador_id]) })
   data.facturas.forEach((f) => { const k = key(f.fecha + 'T12:00:00'); (semanas[k] ||= { f: 0, p: 0, e: 0 }).e += n(f.importe) })
   // en meses cerrados sin fichajes (datos importados), repartimos la nómina por facturación
-  const sinFich = cerrado && estFich === 0
-  Object.values(semanas).forEach((s) => { s.p += sinFich ? (fact ? nominas * (s.f / fact) : 0) : (mensuales * 7) / diasMes })
+  const sinFich = (cerrado && estFich === 0) || !!res
+  Object.values(semanas).forEach((s) => { if (res) s.p = 0; s.p += sinFich ? (fact ? nominas * (s.f / fact) : 0) : (mensuales * 7) / diasMes })
   async function guardar() {
     try {
       const row = { fecha: edit.fecha, empresa: edit.empresa, categoria: edit.categoria || 'seguridad', concepto: edit.concepto || null, importe: n(edit.importe) }
@@ -51,11 +64,11 @@ export default function GastoPersonal() {
     <>
       <h1>% Gasto de personal</h1>
       <div className="fila" style={{ marginBottom: '1rem' }}><input type="month" value={mes} onChange={(e) => setMes(e.target.value)} style={{ width: 'auto' }} />
-        <span className="mut">{cerrado ? 'Mes cerrado: se usan las nóminas cerradas.' : 'Mes abierto: estimación con fichajes × tarifas + sueldos fijos.'}</span></div>
+        <span className="mut">{res ? 'Con el resumen de nóminas de la gestoría: coste empresa de las nóminas + lo pagado por encima del líquido de nómina.' : cerrado ? 'Mes cerrado: se usan las nóminas cerradas.' : 'Mes abierto: estimación con fichajes × tarifas + sueldos fijos.'}</span></div>
       <div className="grid g4">
         <Kpi label="% gasto de personal" value={fmtPct(fact ? coste / fact : NaN)} sub={mesLargo(desde)} />
         <Kpi label="Facturación" value={fmtEur(fact)} />
-        <Kpi label="Nóminas" value={fmtEur(nominas)} sub={fmtPct(fact ? nominas / fact : NaN) + ' de la facturación'} />
+        <Kpi label="Personal en nómina" value={fmtEur(nominas)} sub={res ? `Gestoría ${fmtEur(res.coste_total)} + fuera de nómina ${fmtEur(extraFuera)}` : fmtPct(fact ? nominas / fact : NaN) + ' de la facturación'} />
         <Kpi label="Facturas externos" value={fmtEur(ext)} sub="Seguridad, limpieza…" />
       </div>
       <div className="grid g2">
@@ -63,7 +76,7 @@ export default function GastoPersonal() {
           {Object.keys(semanas).length === 0 ? <Vacio>Sin datos.</Vacio> :
             <table className="tabla"><thead><tr><th>Semana</th><th className="n">Facturación</th><th className="n">Personal</th><th className="n">Externos</th><th className="n">%</th></tr></thead>
               <tbody>{Object.entries(semanas).sort().map(([k, s]) => <tr key={k}><td>{fmtFecha(k, { day: 'numeric', month: 'short' })}</td><td className="n">{fmtEur(s.f)}</td><td className="n">{fmtEur(s.p)}</td><td className="n">{fmtEur(s.e)}</td><td className="n"><strong>{fmtPct(s.f ? (s.p + s.e) / s.f : NaN)}</strong></td></tr>)}</tbody></table>}
-          {sinFich && <p className="mut">Este mes se importó de tu Excel sin fichajes, así que la nómina se reparte por semanas según lo facturado.</p>}
+          {sinFich && <p className="mut">{res ? 'El coste de nóminas del mes se reparte por semanas según lo facturado.' : 'Este mes se importó de tu Excel sin fichajes, así que la nómina se reparte por semanas según lo facturado.'}</p>}
         </div>
         <div className="card scroll">
           <div className="fila entre"><h3>Facturas de trabajadores externos</h3><button className="btn peq" onClick={() => setEdit({ fecha: hasta, categoria: 'seguridad' })}>+ Factura</button></div>

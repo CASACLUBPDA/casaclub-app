@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Error, Vacio, Kpi } from '../ui'
 import { fmtEur, fmtNum, mesLargo, q, horasEntre, costeFichaje, nombreCompleto, TIPO_PAGO, inicioMes } from '../lib'
+import { leerPaginas, leerResumen, nominasPorPagina, separarPaginas, buscarTrabajador, normalizar } from '../pdfNominas'
 
 async function abrirPdf(path) {
   const { data, error } = await supabase.storage.from('nominas').createSignedUrl(path, 120)
@@ -92,75 +93,153 @@ function Cerrados() {
   )
 }
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const mesDeTexto = (t) => { const m = (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/([a-z]+)\s+(\d{4})/); const k = m ? MESES.indexOf(m[1]) : -1; return k >= 0 ? `${m[2]}-${String(k + 1).padStart(2, '0')}` : null }
+
 function SubirNominas() {
   const [mes, setMes] = useState(inicioMes().slice(0, 7))
-  const [ficheros, setFicheros] = useState([])
+  const [items, setItems] = useState([]) // {nombre, origen, blob, trabajador_id}
   const [msg, setMsg] = useState(null); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false)
-  const { data: trab } = useCarga(() => q(supabase.from('trabajadores').select('id,nombre,apellidos,email').eq('activo', true).order('nombre')), [])
-  const { data: docs, recargar } = useCarga(() => q(supabase.from('nominas_docs').select('*').eq('mes', mes + '-01')), [mes])
-  const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  function elegir(files) {
-    setFicheros([...files].map((f) => {
-      const n = norm(f.name)
-      const t = (trab || []).find((t) => t.apellidos && n.includes(norm(t.apellidos.split(' ')[0])) && n.includes(norm(t.nombre.split(' ')[0])))
-      return { file: f, trabajador_id: t?.id || '' }
-    }))
-  }
-  async function subir(enviar) {
-    setErr(null); setMsg(null); setBusy(true)
-    let ok = 0, mails = 0; const fallos = []
-    for (const f of ficheros) {
-      if (!f.trabajador_id) { fallos.push(f.file.name + ' (sin trabajador)'); continue }
-      const path = `${f.trabajador_id}/${mes}-${Date.now()}.pdf`
-      const { error } = await supabase.storage.from('nominas').upload(path, f.file, { contentType: 'application/pdf' })
-      if (error) { fallos.push(f.file.name + ': ' + error.message); continue }
-      const [doc] = await q(supabase.from('nominas_docs').insert({ trabajador_id: Number(f.trabajador_id), mes: mes + '-01', archivo: path }).select())
-      ok++
-      if (enviar) {
-        const { data, error: e2 } = await supabase.functions.invoke('enviar-nomina', { body: { doc_id: doc.id } })
-        if (e2 || data?.error) fallos.push(f.file.name + ' (email): ' + (data?.error || e2.message)); else mails++
+  const { data: trab } = useCarga(() => q(supabase.from('trabajadores').select('id,nombre,apellidos,email,activo').order('nombre')), [])
+  const { data: docs, recargar } = useCarga(() => q(supabase.from('nominas_docs').select('*').eq('mes', mes + '-01').order('created_at')), [mes])
+  async function elegir(files) {
+    setErr(null); setMsg('Leyendo los PDF…'); const out = []
+    try {
+      for (const f of files) {
+        const buf = new Uint8Array(await f.arrayBuffer())
+        const pags = await leerPaginas(buf)
+        const quien = nominasPorPagina(pags)
+        const mesPdf = pags.map((fl) => fl.map((r) => r.items.map((x) => x.s).join(' ')).join(' ')).join(' ').match(/Del\s+0?1\s+de\s+(\d{1,2})\s+al\s+\d+\s+de\s+\d+\s+de\s+(\d{4})/)
+        if (mesPdf) setMes(`${mesPdf[2]}-${mesPdf[1].padStart(2, '0')}`)
+        if (quien.some(Boolean)) {
+          // Agrupar páginas seguidas de la misma persona
+          const grupos = []
+          quien.forEach((w, k) => {
+            const clave = w ? (w.dni || w.apellidos + w.nombre) : null
+            const g = grupos[grupos.length - 1]
+            if (g && (clave === null || g.clave === clave)) g.paginas.push(k); else grupos.push({ clave, w, paginas: [k] })
+          })
+          const blobs = await separarPaginas(buf, grupos)
+          grupos.forEach((g, k) => { const nom = g.w ? `${g.w.nombre} ${g.w.apellidos}` : f.name; out.push({ nombre: nom, origen: `${f.name} · pág. ${g.paginas.map((x) => x + 1).join(',')}`, blob: blobs[k], trabajador_id: buscarTrabajador(trab || [], nom)?.id || '' }) })
+        } else {
+          out.push({ nombre: f.name.replace(/\.pdf$/i, ''), origen: f.name, blob: f, trabajador_id: buscarTrabajador(trab || [], f.name.replace(/[_-]/g, ' '))?.id || '' })
+        }
       }
-    }
-    setMsg(`${ok} nóminas subidas${enviar ? `, ${mails} enviadas por email` : ''}.`)
-    if (fallos.length) setErr(fallos.join(' · '))
-    setFicheros([]); recargar(); setBusy(false)
+      setItems(out); setMsg(null)
+    } catch (e) { setErr('No he podido leer el PDF: ' + e.message); setMsg(null) }
   }
-  async function reenviar(d) {
-    const { data, error } = await supabase.functions.invoke('enviar-nomina', { body: { doc_id: d.id } })
-    if (error || data?.error) setErr(data?.error || error.message); else { setMsg('Email enviado'); recargar() }
+  async function guardar() {
+    setErr(null); setMsg(null); setBusy(true)
+    let ok = 0; const fallos = []
+    for (const it of items) {
+      if (!it.trabajador_id) { fallos.push(it.nombre + ' (sin trabajador)'); continue }
+      const path = `${it.trabajador_id}/${mes}-${Date.now()}-${ok}.pdf`
+      const { error } = await supabase.storage.from('nominas').upload(path, it.blob, { contentType: 'application/pdf' })
+      if (error) { fallos.push(it.nombre + ': ' + error.message); continue }
+      await q(supabase.from('nominas_docs').insert({ trabajador_id: Number(it.trabajador_id), mes: mes + '-01', archivo: path }))
+      ok++
+    }
+    setMsg(`${ok} nóminas guardadas. Cada persona ya la ve en la app. Cuando quieras, pulsa “Enviar a trabajadores” para mandárselas por email.`)
+    if (fallos.length) setErr(fallos.join(' · '))
+    setItems([]); recargar(); setBusy(false)
+  }
+  async function enviar(lista) {
+    setErr(null); setBusy(true); let n = 0; const fallos = []
+    for (const d of lista) {
+      setMsg(`Enviando ${n + 1} de ${lista.length}…`)
+      const { data, error } = await supabase.functions.invoke('enviar-nomina', { body: { doc_id: d.id } })
+      if (error || data?.error) fallos.push(nombreCompleto(tm[d.trabajador_id]) + ': ' + (data?.error || error.message)); else n++
+    }
+    setMsg(`${n} nóminas enviadas por email.`); if (fallos.length) setErr(fallos.join(' · '))
+    recargar(); setBusy(false)
+  }
+  async function borrar(d) {
+    if (!confirm('¿Quitar esta nómina?')) return
+    await supabase.storage.from('nominas').remove([d.archivo]); await q(supabase.from('nominas_docs').delete().eq('id', d.id)); recargar()
   }
   const tm = Object.fromEntries((trab || []).map((t) => [t.id, t]))
+  const pendientes = (docs || []).filter((d) => !d.enviado_en && tm[d.trabajador_id]?.email)
   return (
     <>
       <div className="card">
-        <h3>Subir nóminas en PDF</h3>
-        <p className="mut">Elige el mes y selecciona todos los PDF a la vez. Si el nombre del archivo lleva el nombre y apellido de la persona, se asigna solo; si no, elígela tú.</p>
-        <div className="fila"><input type="month" value={mes} onChange={(e) => setMes(e.target.value)} style={{ width: 'auto' }} /><input type="file" accept="application/pdf" multiple onChange={(e) => elegir(e.target.files)} style={{ width: 'auto' }} /></div>
-        {ficheros.length > 0 && <>
-          <table className="tabla" style={{ marginTop: '.8rem' }}><tbody>{ficheros.map((f, i) => <tr key={i}><td>{f.file.name}</td><td>
-            <select value={f.trabajador_id} onChange={(e) => setFicheros(ficheros.map((x, j) => (j === i ? { ...x, trabajador_id: e.target.value } : x)))}><option value="">— elegir —</option>{trab?.map((t) => <option key={t.id} value={t.id}>{nombreCompleto(t)}</option>)}</select></td></tr>)}</tbody></table>
-          <div className="fila" style={{ marginTop: '.8rem' }}><button className="btn" disabled={busy} onClick={() => subir(true)}>Subir y enviar por email</button><button className="btn sec" disabled={busy} onClick={() => subir(false)}>Solo subir</button></div>
+        <h3>1. Adjuntar nóminas</h3>
+        <p className="mut">Sube el PDF de la gestoría con todas las nóminas (o varios PDF sueltos). La app lo separa sola y asigna cada nómina a su trabajador. Revisa la lista y guarda.</p>
+        <div className="fila"><input type="month" value={mes} onChange={(e) => setMes(e.target.value)} style={{ width: 'auto' }} /><input type="file" accept="application/pdf" multiple onChange={(e) => elegir([...e.target.files])} style={{ width: 'auto' }} /></div>
+        {items.length > 0 && <>
+          <table className="tabla" style={{ marginTop: '.8rem' }}><thead><tr><th>En el PDF</th><th>Trabajador en la app</th></tr></thead><tbody>{items.map((it, i) => <tr key={i}><td><strong>{it.nombre}</strong><div className="mut">{it.origen}</div></td><td>
+            <select value={it.trabajador_id} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, trabajador_id: e.target.value } : x)))} style={{ borderColor: it.trabajador_id ? undefined : 'var(--rojo)' }}><option value="">— elegir —</option>{trab?.filter((t) => t.activo || t.id === Number(it.trabajador_id)).map((t) => <option key={t.id} value={t.id}>{nombreCompleto(t)}</option>)}</select></td></tr>)}</tbody></table>
+          <div className="fila" style={{ marginTop: '.8rem' }}><button className="btn" disabled={busy} onClick={guardar}>Guardar {items.length} nóminas de {mesLargo(mes + '-01')}</button></div>
         </>}
         {msg && <div className="okmsg">{msg}</div>}<Error msg={err} />
       </div>
-      <div className="card scroll"><h3>Nóminas de {mesLargo(mes + '-01')}</h3>
-        {docs?.length === 0 && <p className="mut">Ninguna subida.</p>}
-        <table className="tabla"><tbody>{docs?.map((d) => <tr key={d.id}><td>{nombreCompleto(tm[d.trabajador_id])}</td><td className="mut">{tm[d.trabajador_id]?.email || 'sin email'}</td><td>{d.enviado_en ? <span className="chip entregado">enviada</span> : <span className="chip pendiente">no enviada</span>}</td>
-          <td><div className="fila"><button className="btn sec peq" onClick={() => abrirPdf(d.archivo)}>Ver</button><button className="btn sec peq" onClick={() => reenviar(d)}>Enviar email</button></div></td></tr>)}</tbody></table>
+      <div className="card scroll">
+        <div className="fila entre"><h3 style={{ margin: 0 }}>2. Nóminas de {mesLargo(mes + '-01')}</h3>
+          {pendientes.length > 0 && <button className="btn" disabled={busy} onClick={() => { if (confirm(`¿Enviar ${pendientes.length} nóminas por email, cada una a su trabajador?`)) enviar(pendientes) }}>📧 Enviar a trabajadores ({pendientes.length})</button>}</div>
+        {docs?.length === 0 && <p className="mut">Ninguna adjuntada.</p>}
+        <table className="tabla"><tbody>{docs?.map((d) => <tr key={d.id}><td>{nombreCompleto(tm[d.trabajador_id])}</td><td className="mut">{tm[d.trabajador_id]?.email || 'sin email: solo la verá en la app'}</td><td>{d.enviado_en ? <span className="chip entregado">enviada</span> : <span className="chip pendiente">no enviada</span>}</td>
+          <td><div className="fila"><button className="btn sec peq" onClick={() => abrirPdf(d.archivo)}>Ver</button>{tm[d.trabajador_id]?.email && <button className="btn sec peq" disabled={busy} onClick={() => enviar([d])}>{d.enviado_en ? 'Reenviar' : 'Enviar'}</button>}<button className="btn sec peq" onClick={() => borrar(d)}>✕</button></div></td></tr>)}</tbody></table>
       </div>
     </>
+  )
+}
+
+function ResumenGestoria() {
+  const [mes, setMes] = useState(inicioMes().slice(0, 7))
+  const [prev, setPrev] = useState(null)
+  const [msg, setMsg] = useState(null); const [err, setErr] = useState(null)
+  const { data: trab } = useCarga(() => q(supabase.from('trabajadores').select('id,nombre,apellidos,activo').order('nombre')), [])
+  const { data: guardado, recargar } = useCarga(() => q(supabase.from('nominas_resumen').select('*').eq('mes', mes + '-01').maybeSingle()), [mes])
+  const tm = Object.fromEntries((trab || []).map((t) => [t.id, t]))
+  async function elegir(f) {
+    setErr(null); setMsg(null)
+    try {
+      const r = leerResumen(await leerPaginas(new Uint8Array(await f.arrayBuffer())))
+      if (!r.empleados.length) throw new Error('no parece un resumen de nóminas')
+      const m = mesDeTexto(r.mesTxt); if (m) setMes(m)
+      setPrev({ ...r, empleados: r.empleados.map((e) => ({ ...e, trabajador_id: buscarTrabajador(trab || [], e.nombre)?.id || '' })) })
+    } catch (e) { setErr('No he podido leer el resumen: ' + e.message) }
+  }
+  async function guardar() {
+    try {
+      const t = prev.total
+      await q(supabase.from('nominas_resumen').upsert({ mes: mes + '-01', empresa: 'Gestoría', devengos: t.devengos, liquido: t.liquido, ss_empresa: t.ss_empresa, acc_empresa: t.acc_empresa, total_coste_ss: t.total_coste_ss, coste_total: t.coste_total,
+        lineas: prev.empleados.map((e) => ({ ...e, trabajador_id: e.trabajador_id ? Number(e.trabajador_id) : null })) }, { onConflict: 'mes' }))
+      setPrev(null); setMsg('Resumen guardado. Ya cuenta en % Gasto de personal.'); recargar()
+    } catch (e) { setErr(e.message) }
+  }
+  const ver = prev || (guardado && { total: guardado, empleados: guardado.lineas })
+  return (
+    <div className="card scroll">
+      <h3>Resumen de nóminas de la gestoría</h3>
+      <p className="mut">Sube el “Resumen de nómina contable y de costes”. Con él se calcula el coste de personal del mes (sueldos + Seguridad Social de empresa).</p>
+      <div className="fila"><input type="month" value={mes} onChange={(e) => { setMes(e.target.value); setPrev(null) }} style={{ width: 'auto' }} /><input type="file" accept="application/pdf" onChange={(e) => e.target.files[0] && elegir(e.target.files[0])} style={{ width: 'auto' }} /></div>
+      {msg && <div className="okmsg">{msg}</div>}<Error msg={err} />
+      {ver && <>
+        <div className="grid g4" style={{ marginTop: '1rem' }}>
+          <Kpi label="Coste total empresa" value={fmtEur(ver.total.coste_total)} sub={mesLargo(mes + '-01')} />
+          <Kpi label="Bruto (devengos)" value={fmtEur(ver.total.devengos)} />
+          <Kpi label="Líquido a pagar" value={fmtEur(ver.total.liquido)} />
+          <Kpi label="S.S. empresa" value={fmtEur(Number(ver.total.ss_empresa) + Number(ver.total.acc_empresa))} />
+        </div>
+        <table className="tabla"><thead><tr><th>Trabajador (gestoría)</th><th>En la app</th><th className="n">Bruto</th><th className="n">Líquido</th><th className="n">Coste empresa</th></tr></thead>
+          <tbody>{ver.empleados.map((e, i) => <tr key={i}><td>{e.nombre}<div className="mut">{e.codigo}</div></td>
+            <td>{prev ? <select value={e.trabajador_id} onChange={(ev) => setPrev({ ...prev, empleados: prev.empleados.map((x, j) => (j === i ? { ...x, trabajador_id: ev.target.value } : x)) })}><option value="">— no está en la app —</option>{trab?.map((t) => <option key={t.id} value={t.id}>{nombreCompleto(t)}{t.activo ? '' : ' (baja)'}</option>)}</select> : (nombreCompleto(tm[e.trabajador_id]) || <span className="mut">—</span>)}</td>
+            <td className="n">{fmtEur(e.devengos)}</td><td className="n">{fmtEur(e.liquido)}</td><td className="n"><strong>{fmtEur(e.coste_total)}</strong></td></tr>)}</tbody></table>
+        {prev && <div className="fila" style={{ marginTop: '.8rem' }}><button className="btn" onClick={guardar}>Guardar como coste de personal de {mesLargo(mes + '-01')}</button>{guardado && <span className="mut">Sustituye al resumen que ya había de este mes.</span>}</div>}
+      </>}
+    </div>
   )
 }
 
 export default function Nominas() {
   const { es } = useApp()
   const [tab, setTab] = useState(es.admin ? 'curso' : 'mias')
-  const tabs = es.admin ? [['curso', 'Mes en curso'], ['cerrados', 'Meses cerrados'], ['pdf', 'Subir nóminas'], ['mias', 'Las mías']] : [['mias', 'Mis nóminas']]
+  const tabs = es.admin ? [['curso', 'Mes en curso'], ['cerrados', 'Meses cerrados'], ['pdf', 'Nóminas PDF'], ['resumen', 'Resumen gestoría'], ['mias', 'Las mías']] : [['mias', 'Mis nóminas']]
   return (
     <>
       <h1>Nóminas</h1>
       {tabs.length > 1 && <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>}
-      {tab === 'curso' && <MesEnCurso />}{tab === 'cerrados' && <Cerrados />}{tab === 'pdf' && <SubirNominas />}{tab === 'mias' && <MisNominas />}
+      {tab === 'curso' && <MesEnCurso />}{tab === 'cerrados' && <Cerrados />}{tab === 'pdf' && <SubirNominas />}{tab === 'resumen' && <ResumenGestoria />}{tab === 'mias' && <MisNominas />}
     </>
   )
 }
