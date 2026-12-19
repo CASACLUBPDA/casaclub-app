@@ -46,7 +46,7 @@ export function posicionDe(t) {
 export const esSeguridad = (pos) => /seguridad|vigilante|controlador/i.test(pos || '')
 export const etiquetaPosicion = (pos, t) => (pos ? pos + (esSeguridad(pos) ? (t?.rol === 'externo' ? ' · externa' : ' · interna') : '') : '')
 
-export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha', 'Sala', 'Marketing', 'DJ']
+export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha', 'Marketing', 'DJ']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
 export const ROLES = { directora: 'Dirección (acceso total)', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
 export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }

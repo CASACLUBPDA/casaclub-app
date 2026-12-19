@@ -4,7 +4,9 @@ import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
 import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, CATEGORIAS, posicionDe, etiquetaPosicion } from '../lib'
 
-const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Limpieza: '#6b675e' }
+const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Guardarropa: '#9C6ADE', Limpieza: '#6b675e', Office: '#4E7D8C', Dirección: '#D9521A', 'Relaciones públicas': '#E05297', Frankfurt: '#A0522D' }
+const ordenZona = (z) => { const i = ZONAS.indexOf(z); return i < 0 ? 99 : i }
+const ordenPos = (h) => { const l = CATEGORIAS[h.zona] || []; const i = l.indexOf(h.posicion); return i < 0 ? 99 : i }
 const colorZona = (z) => ZC[z] || '#8a7f6a'
 const iniciales = (t) => (((t?.nombre || '?')[0] || '') + ((t?.apellidos || '')[0] || '')).toUpperCase()
 const sumarDias = (iso, n) => isoDate(new Date(new Date(iso + 'T12:00:00').getTime() + n * 864e5))
@@ -53,11 +55,30 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
   )
 }
 
+function TablaSemana({ dias, data, tm, me, hoy, onEdit }) {
+  const gente = [...new Set(data.map((h) => h.trabajador_id))].map((id) => ({ id, t: tm[id], z: data.find((h) => h.trabajador_id === id)?.zona }))
+    .sort((a, b) => ordenZona(a.z) - ordenZona(b.z) || (nombreCompleto(a.t) || '').localeCompare(nombreCompleto(b.t) || ''))
+  if (!gente.length) return null
+  return (
+    <div className="card scroll" style={{ padding: 0 }}>
+      <table className="tabla hz-tabla">
+        <thead><tr><th>Persona</th>{dias.map((d) => <th key={d} className={d === hoy ? 'hoy' : ''}>{cap(fmtFecha(d, { weekday: 'short' }).replace('.', ''))} {new Date(d + 'T12:00:00').getDate()}</th>)}</tr></thead>
+        <tbody>{gente.map(({ id, t, z }) => (
+          <tr key={id} className={id === me.id ? 'yo' : ''}>
+            <td style={{ borderLeft: `4px solid ${colorZona(z)}` }}><strong>{nombreCompleto(t) || '—'}</strong><div className="mut">{z}</div></td>
+            {dias.map((d) => { const hs = data.filter((h) => h.fecha === d && h.trabajador_id === id)
+              return <td key={d} className={d === hoy ? 'hoy' : ''}>{hs.map((h) => <div key={h.id} className="hz-celda" style={{ '--zc': colorZona(h.zona), cursor: onEdit ? 'pointer' : 'default' }} onClick={() => onEdit && onEdit(h)}><b>{h.hora_inicio?.slice(0, 5)}–{h.hora_fin?.slice(0, 5)}</b><span>{h.posicion || h.zona}</span></div>)}</td> })}
+          </tr>))}</tbody>
+      </table>
+    </div>)
+}
+
 export default function Horarios() {
   const { me, es } = useApp()
   const [lunes, setLunes] = useState(lunesDe(new Date()))
   const [edit, setEdit] = useState(null)
   const [msg, setMsg] = useState(null)
+  const [vista, setVista] = useState('tarjetas')
   const domingo = sumarDias(lunes, 6)
   const { data: trab } = useCarga(() => es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')) : q(supabase.rpc('equipo')), [])
   const { data: eventos } = useCarga(() => q(supabase.from('eventos').select('*').gte('fecha', sumarDias(lunes, -7)).order('fecha')), [lunes])
@@ -117,9 +138,11 @@ export default function Horarios() {
         {!dias.includes(hoy) && <button className="btn sec peq" onClick={() => setLunes(lunesDe(new Date()))}>Volver a hoy</button>}
       </div>
 
+      <div className="tabs" style={{ justifyContent: 'center' }}><button className={vista === 'tarjetas' ? 'on' : ''} onClick={() => setVista('tarjetas')}>Por días</button><button className={vista === 'tabla' ? 'on' : ''} onClick={() => setVista('tabla')}>Tabla semanal</button></div>
       {msg && <div className="okmsg">{msg}</div>}
       {data && diasCon.length === 0 && <Vacio>{es.gestor ? 'No hay turnos esta semana. Pulsa “+ Turnos” para añadirlos.' : 'Todavía no hay turnos esta semana.'}</Vacio>}
-      <div className="grid g2">
+      {vista === 'tabla' && <TablaSemana dias={dias} data={data || []} tm={tm} me={me} hoy={hoy} onEdit={es.gestor ? setEdit : null} />}
+      {vista === 'tarjetas' && <div className="grid g2">
         {diasCon.map((d) => {
           const ts = (data || []).filter((h) => h.fecha === d)
           const ev = (eventos || []).filter((e) => e.fecha === d)
@@ -136,10 +159,10 @@ export default function Horarios() {
                 {es.gestor && <button className="btn sec peq" onClick={() => setEdit({ fecha: d })}>+</button>}
               </div>
               {ev.map((e) => <div key={e.id} className="hz-fiesta">🎉 {e.nombre}</div>)}
-              {Object.entries(porZona).map(([z, hs]) => (
+              {Object.entries(porZona).sort((a, b) => ordenZona(a[0]) - ordenZona(b[0])).map(([z, hs]) => (
                 <div key={z} className="hz-zona" style={{ '--zc': colorZona(z) }}>
                   <div className="hz-zona-t">{z}</div>
-                  {hs.map((h) => {
+                  {[...hs].sort((a, b) => ordenPos(a) - ordenPos(b)).map((h) => {
                     const t = tm[h.trabajador_id]; const yo = h.trabajador_id === me.id
                     return (
                       <div key={h.id} className={'hz-per' + (yo ? ' yo' : '')} style={{ cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
@@ -151,7 +174,7 @@ export default function Horarios() {
                 </div>))}
             </div>)
         })}
-      </div>
+      </div>}
       {edit && <TurnoForm turno={edit} trabajadores={trab || []} eventos={eventos || []} onClose={(ok) => { setEdit(null); ok && recargar() }} />}
     </>
   )
