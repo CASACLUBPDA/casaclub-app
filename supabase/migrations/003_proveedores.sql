@@ -1,0 +1,13 @@
+create table public.proveedores (id bigint generated always as identity primary key, nombre text not null, categoria text, contacto text, telefono text, email text, dias_pedido text, notas text, activo boolean not null default true, created_at timestamptz not null default now());
+alter table public.productos add column proveedor_id bigint references public.proveedores(id) on delete set null;
+alter table public.productos add column precio_coste numeric(10,2);
+alter table public.productos add column unidad text;
+alter table public.productos add column pedible_barras boolean not null default true;
+create table public.pedidos_proveedor (id bigint generated always as identity primary key, proveedor_id bigint not null references public.proveedores(id) on delete cascade, fecha date not null default current_date, fecha_entrega date, estado text not null default 'borrador' check (estado in ('borrador','enviado','recibido','cancelado')), nota text, created_by text, created_at timestamptz not null default now());
+create table public.pedido_proveedor_items (id bigint generated always as identity primary key, pedido_id bigint not null references public.pedidos_proveedor(id) on delete cascade, producto text not null, cantidad numeric(10,2) not null default 1, unidad text, precio numeric(10,2));
+alter table public.proveedores enable row level security;
+alter table public.pedidos_proveedor enable row level security;
+alter table public.pedido_proveedor_items enable row level security;
+create policy prov_all on public.proveedores for all to authenticated using (public.es_gestor()) with check (public.es_gestor());
+create policy pp_all on public.pedidos_proveedor for all to authenticated using (public.es_gestor()) with check (public.es_gestor());
+create policy ppi_all on public.pedido_proveedor_items for all to authenticated using (public.es_gestor()) with check (public.es_gestor());

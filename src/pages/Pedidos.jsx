@@ -7,7 +7,7 @@ const ESTADOS = ['pendiente', 'preparando', 'entregado', 'cancelado']
 
 function NuevoPedido({ onClose }) {
   const { me } = useApp()
-  const { data: productos } = useCarga(() => q(supabase.from('productos').select('*').order('categoria').order('nombre')), [])
+  const { data: productos } = useCarga(() => q(supabase.from('productos').select('*').eq('pedible_barras', true).order('categoria').order('nombre')), [])
   const [zona, setZona] = useState(ZONAS_PEDIDO.includes(me.zona) ? me.zona : ZONAS_PEDIDO[0])
   const [items, setItems] = useState([{ producto: '', cantidad: 1 }])
   const [nota, setNota] = useState('')
