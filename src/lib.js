@@ -1,6 +1,37 @@
 import { supabase } from './supabase'
 
 export const ZONAS_PEDIDO = ['Barra 1', 'Barra 2', 'VIP', 'Barra VIP terraza', 'Barra terraza', "Barra Tiffany's"]
+export const POSICIONES = [
+  { g: 'Barras', p: ['Jefe de barra', 'Camarero'] },
+  { g: 'VIP', p: ['Hostess', 'VIP manager'] },
+  { g: 'Office', p: ['Jefe de office', 'Office', 'Lavavasos'] },
+  { g: 'Seguridad', p: ['Jefe de seguridad', 'Vigilante de seguridad', 'Controlador de accesos', 'Auxiliar de seguridad'] },
+  { g: 'Limpieza', p: ['Limpieza interna', 'Limpieza externa'] },
+  { g: 'Entrada', p: ['Taquilla', 'Guardarropa'] },
+]
+// Posición habitual a partir del puesto de la ficha
+export function posicionDe(t) {
+  const x = (t?.puesto || '').toLowerCase()
+  if (/vip manager/.test(x)) return 'VIP manager'
+  if (/host/.test(x)) return 'Hostess'
+  if (/jefe de puerta|jefe de seguridad/.test(x)) return 'Jefe de seguridad'
+  if (/vigilante/.test(x)) return 'Vigilante de seguridad'
+  if (/control/.test(x)) return 'Controlador de accesos'
+  if (/auxiliar|puerta vip/.test(x)) return 'Auxiliar de seguridad'
+  if (/limpieza/.test(x)) return t?.rol === 'externo' ? 'Limpieza externa' : 'Limpieza interna'
+  if (/taquill/.test(x)) return 'Taquilla'
+  if (/guardarrop/.test(x)) return 'Guardarropa'
+  if (/jef[ea] (de )?barra/.test(x)) return 'Jefe de barra'
+  if (/jefe office|jefe de office/.test(x)) return 'Jefe de office'
+  if (/lavavasos|lava vasos/.test(x)) return 'Lavavasos'
+  if (/office|bodeg/.test(x)) return 'Office'
+  if (/camarer|cambrer/.test(x)) return 'Camarero'
+  return ''
+}
+// Seguridad interna (nómina) o externa (factura)
+export const esSeguridad = (pos) => /seguridad|vigilante|controlador/i.test(pos || '')
+export const etiquetaPosicion = (pos, t) => (pos ? pos + (esSeguridad(pos) ? (t?.rol === 'externo' ? ' · externa' : ' · interna') : '') : '')
+
 export const ZONAS = ['Taquilla', ...ZONAS_PEDIDO, 'Office', 'Frankfurts', 'Shisha', 'Guardarropa', 'Seguridad', 'Limpieza', 'RRPP', 'Marketing', 'DJ', 'Dirección', 'Sala']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
 export const ROLES = { directora: 'Dirección (acceso total)', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }

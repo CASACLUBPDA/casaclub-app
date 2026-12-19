@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AvisarEquipo } from './Avisos'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
-import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO } from '../lib'
+import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, posicionDe, etiquetaPosicion } from '../lib'
 
 const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Limpieza: '#6b675e' }
 const colorZona = (z) => ZC[z] || '#8a7f6a'
@@ -10,7 +10,7 @@ const iniciales = (t) => (((t?.nombre || '?')[0] || '') + ((t?.apellidos || '')[
 const sumarDias = (iso, n) => isoDate(new Date(new Date(iso + 'T12:00:00').getTime() + n * 864e5))
 
 function TurnoForm({ turno, trabajadores, eventos, onClose }) {
-  const [v, setV] = useState({ fecha: turno.fecha || hoyISO(), hora_inicio: turno.hora_inicio?.slice(0, 5) || '23:30', hora_fin: turno.hora_fin?.slice(0, 5) || '06:00', zona: turno.zona || '', evento_id: turno.evento_id || '', nota: turno.nota || '' })
+  const [v, setV] = useState({ fecha: turno.fecha || hoyISO(), hora_inicio: turno.hora_inicio?.slice(0, 5) || '23:30', hora_fin: turno.hora_fin?.slice(0, 5) || '06:00', zona: turno.zona || '', posicion: turno.posicion || '', evento_id: turno.evento_id || '', nota: turno.nota || '' })
   const [sel, setSel] = useState(turno.trabajador_id ? [turno.trabajador_id] : [])
   const [filtro, setFiltro] = useState('')
   const [err, setErr] = useState(null)
@@ -21,8 +21,8 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
       if (!sel.length) throw new Error('Elige al menos una persona')
       const tm = Object.fromEntries(trabajadores.map((t) => [t.id, t]))
       const base = { fecha: v.fecha, hora_inicio: v.hora_inicio || null, hora_fin: v.hora_fin || null, evento_id: v.evento_id || null, nota: v.nota || null }
-      if (turno.id) await q(supabase.from('horarios').update({ ...base, trabajador_id: sel[0], zona: v.zona || tm[sel[0]]?.zona }).eq('id', turno.id))
-      else await q(supabase.from('horarios').insert(sel.map((id) => ({ ...base, trabajador_id: id, zona: v.zona || tm[id]?.zona }))))
+      if (turno.id) await q(supabase.from('horarios').update({ ...base, trabajador_id: sel[0], zona: v.zona || tm[sel[0]]?.zona, posicion: v.posicion || posicionDe(tm[sel[0]]) || null }).eq('id', turno.id))
+      else await q(supabase.from('horarios').insert(sel.map((id) => ({ ...base, trabajador_id: id, zona: v.zona || tm[id]?.zona, posicion: v.posicion || posicionDe(tm[id]) || null }))))
       onClose(true)
     } catch (e) { setErr(e.message) }
   }
@@ -36,6 +36,7 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
       </div>
       <div className="grid g2">
         <div><label>Zona (vacío = la habitual de cada uno)</label><select value={v.zona} onChange={set('zona')}><option value="">— habitual —</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
+        <div><label>Posición (vacío = la habitual de cada uno)</label><select value={v.posicion} onChange={set('posicion')}><option value="">— habitual —</option>{POSICIONES.map((g) => <optgroup key={g.g} label={g.g}>{g.p.map((p) => <option key={p}>{p}</option>)}</optgroup>)}</select></div>
         <div><label>Fiesta</label><select value={v.evento_id} onChange={set('evento_id')}><option value="">—</option>{eventos.map((e) => <option key={e.id} value={e.id}>{fmtFecha(e.fecha)} · {e.nombre}</option>)}</select></div>
       </div>
       <label>Personas ({sel.length} elegidas)</label>
@@ -43,7 +44,7 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
       <div style={{ maxHeight: 220, overflow: 'auto', border: '1.5px solid var(--linea)', borderRadius: 10, marginTop: '.4rem', background: '#fff' }}>
         {lista.map((t) => <label key={t.id} className="fila" style={{ margin: 0, padding: '.35rem .6rem', color: 'var(--tinta)', fontWeight: 500 }}>
           <input type={turno.id ? 'radio' : 'checkbox'} style={{ width: 'auto' }} checked={sel.includes(t.id)} onChange={(e) => setSel(turno.id ? [t.id] : e.target.checked ? [...sel, t.id] : sel.filter((x) => x !== t.id))} />
-          {nombreCompleto(t)} <span className="mut">· {t.zona}{t.empresa ? ' · ' + t.empresa : ''}</span></label>)}
+          {nombreCompleto(t)} <span className="mut">· {etiquetaPosicion(posicionDe(t), t) || t.puesto || t.zona}{t.empresa ? ' · ' + t.empresa : ''}</span></label>)}
       </div>
       <label>Nota</label><input value={v.nota} onChange={set('nota')} />
       <Error msg={err} />
@@ -143,7 +144,7 @@ export default function Horarios() {
                     return (
                       <div key={h.id} className={'hz-per' + (yo ? ' yo' : '')} style={{ cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
                         <span className="hz-av">{iniciales(t)}</span>
-                        <span className="hz-nom">{nombreCompleto(t) || '—'}{yo && <em> · tú</em>}</span>
+                        <span className="hz-nom">{nombreCompleto(t) || '—'}{yo && <em> · tú</em>}{(h.posicion || posicionDe(t)) && <small className="hz-pos">{etiquetaPosicion(h.posicion || posicionDe(t), t)}</small>}</span>
                         <span className="hz-hora">{hm(h.hora_inicio)}–{hm(h.hora_fin)}</span>
                       </div>)
                   })}
