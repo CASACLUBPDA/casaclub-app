@@ -18,6 +18,7 @@ import Personal from './pages/Personal'
 import Promotores from './pages/Promotores'
 import Proveedores from './pages/Proveedores'
 import Perfil from './pages/Perfil'
+import Avisos from './pages/Avisos'
 
 const MENU = [
   { to: '/', label: 'Inicio', i: '🏠', ver: () => true },
@@ -35,6 +36,7 @@ const MENU = [
   { to: '/personal', label: 'Personal', i: '👥', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
   { to: '/proveedores', label: 'Proveedores', i: '🚚', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
   { to: '/promotores', label: 'Promotores', i: '📣', ver: (m) => m.rol === 'directora' || m.gestion_vip },
+  { to: '/avisos', label: 'Avisos', i: '🔔', ver: (m) => m.rol === 'directora' },
 ]
 const BNAV = ['/', '/fichaje', '/horarios', '/pedidos', '/nominas']
 
@@ -129,6 +131,7 @@ export default function App() {
             {es.gestor && <Route path="/personal" element={<Personal />} />}
             {es.gestor && <Route path="/proveedores" element={<Proveedores />} />}
             {es.vipManager && <Route path="/promotores" element={<Promotores />} />}
+            {es.admin && <Route path="/avisos" element={<Avisos />} />}
             <Route path="/perfil" element={<Perfil />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>

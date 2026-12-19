@@ -1,3 +1,4 @@
+import { AvisarEquipo } from './Avisos'
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
@@ -35,7 +36,7 @@ export default function Programacion() {
   async function borrar() { if (confirm('¿Borrar esta fiesta?')) { await q(supabase.from('eventos').delete().eq('id', edit.id)); setEdit(null); recargar() } }
   return (
     <>
-      <div className="fila entre"><h1>Programación</h1>{es.admin && <button className="btn peq" onClick={() => setEdit({ tipo: 'noche', fecha: hoy })}>+ Fiesta</button>}</div>
+      <div className="fila entre"><h1>Programación</h1><div className="fila"><AvisarEquipo tipo="programacion" />{es.admin && <button className="btn peq" onClick={() => setEdit({ tipo: 'noche', fecha: hoy })}>+ Fiesta</button>}</div></div>
       <div className="tabs"><button className={!pasadas ? 'on' : ''} onClick={() => setPasadas(false)}>Próximas</button><button className={pasadas ? 'on' : ''} onClick={() => setPasadas(true)}>Pasadas</button></div>
       {data?.length === 0 && <Vacio>No hay fiestas {pasadas ? 'pasadas' : 'programadas'}.</Vacio>}
       <div className="grid g3">

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AvisarEquipo } from './Avisos'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
 import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO } from '../lib'
@@ -83,7 +84,7 @@ export default function Horarios() {
   return (
     <>
       <div className="fila entre"><h1>Horarios</h1>
-        {es.gestor && <div className="fila"><button className="btn sec peq" onClick={copiarSemana}>Copiar semana anterior</button><button className="btn peq" onClick={() => setEdit({ fecha: lunes })}>+ Turnos</button></div>}</div>
+        {es.gestor && <div className="fila"><AvisarEquipo tipo="horarios" /><button className="btn sec peq" onClick={copiarSemana}>Copiar semana anterior</button><button className="btn peq" onClick={() => setEdit({ fecha: lunes })}>+ Turnos</button></div>}</div>
 
       {proximo && (
         <div className="hz-hero">
