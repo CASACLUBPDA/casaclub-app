@@ -128,7 +128,7 @@ export default function Reservas() {
       <div className="fila" style={{ marginBottom: '1rem' }}>
         <input type="date" value={fecha || ''} onChange={(e) => setFecha(e.target.value)} style={{ width: 'auto' }} />
         <select value={tid || ''} onChange={(e) => setTarifaId(Number(e.target.value))} style={{ width: 'auto' }}>{base.tarifas.map((t) => <option key={t.id} value={t.id}>Mapa: {t.nombre}</option>)}</select>
-        {es.admin && <><button className="btn sec peq" onClick={() => setEditMapa({ tarifa, mesas })}>Editar precios / mapa</button><button className="btn sec peq" onClick={() => setEditMapa({ tarifa: null, mesas: [] })}>+ Nuevo mapa</button></>}
+        {es.vipManager && <><button className="btn sec peq" onClick={() => setEditMapa({ tarifa, mesas })}>Editar precios / mapa</button><button className="btn sec peq" onClick={() => setEditMapa({ tarifa: null, mesas: [] })}>+ Nuevo mapa</button></>}
       </div>
       <div className="tabs">{base.eventos.slice(0, 8).map((e) => <button key={e.id} className={fecha === e.fecha ? 'on' : ''} onClick={() => setFecha(e.fecha)}>{fmtFecha(e.fecha, { day: 'numeric', month: 'short' })} · {e.nombre}</button>)}</div>
       <div className="grid g4">

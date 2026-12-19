@@ -27,12 +27,12 @@ const MENU = [
   { to: '/pedidos', label: 'Pedidos office', i: '📦', ver: (m) => m.rol !== 'externo' },
   { to: '/nominas', label: 'Nóminas', i: '💶', ver: (m) => m.rol !== 'externo' },
   { to: '/reservas', label: 'Reservas VIP', i: '🍾', ver: (m) => m.acceso_vip || ['directora', 'encargado'].includes(m.rol) },
-  { sep: 'Dirección', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
+  { sep: 'Dirección', ver: (m) => ['directora', 'encargado'].includes(m.rol) || m.gestion_vip },
   { to: '/facturacion', label: 'Facturación', i: '📊', ver: (m) => m.rol === 'directora' },
   { to: '/gasto-personal', label: '% Gasto personal', i: '📉', ver: (m) => m.rol === 'directora' },
   { to: '/personal', label: 'Personal', i: '👥', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
   { to: '/proveedores', label: 'Proveedores', i: '🚚', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
-  { to: '/promotores', label: 'Promotores', i: '📣', ver: (m) => m.rol === 'directora' },
+  { to: '/promotores', label: 'Promotores', i: '📣', ver: (m) => m.rol === 'directora' || m.gestion_vip },
 ]
 const BNAV = ['/', '/fichaje', '/horarios', '/pedidos', '/nominas']
 
@@ -107,7 +107,7 @@ export default function App() {
       <button className="btn" onClick={() => supabase.auth.signOut()}>Salir</button>
     </div>
   )
-  const es = { admin: me.rol === 'directora', gestor: ['directora', 'encargado'].includes(me.rol), vip: me.acceso_vip || ['directora', 'encargado'].includes(me.rol) }
+  const es = { admin: me.rol === 'directora', gestor: ['directora', 'encargado'].includes(me.rol), vip: me.acceso_vip || ['directora', 'encargado'].includes(me.rol), vipManager: me.rol === 'directora' || !!me.gestion_vip }
   return (
     <AppCtx.Provider value={{ me, es, recargarMe: cargarMe }}>
       <HashRouter>
@@ -125,7 +125,7 @@ export default function App() {
             {es.admin && <Route path="/gasto-personal" element={<GastoPersonal />} />}
             {es.gestor && <Route path="/personal" element={<Personal />} />}
             {es.gestor && <Route path="/proveedores" element={<Proveedores />} />}
-            {es.admin && <Route path="/promotores" element={<Promotores />} />}
+            {es.vipManager && <Route path="/promotores" element={<Promotores />} />}
             <Route path="/perfil" element={<Perfil />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>

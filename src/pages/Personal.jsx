@@ -49,6 +49,7 @@ function Ficha({ t, onClose }) {
       <div className="fila" style={{ marginTop: '.6rem' }}>
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.activo} onChange={set('activo')} disabled={ro} /> Activo</label>
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.acceso_vip} onChange={set('acceso_vip')} disabled={ro} /> Puede ver y hacer reservas VIP</label>
+        <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.gestion_vip} onChange={set('gestion_vip')} disabled={ro} /> VIP manager: añade mesas/mapas VIP y lleva los promotores</label>
       </div>
       <label>Notas</label><textarea rows={2} value={v.notas || ''} onChange={set('notas')} disabled={ro} />
       {es.admin && <>
