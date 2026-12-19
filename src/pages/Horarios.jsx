@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AvisarEquipo } from './Avisos'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
-import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, posicionDe, etiquetaPosicion } from '../lib'
+import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, CATEGORIAS, posicionDe, etiquetaPosicion } from '../lib'
 
 const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Limpieza: '#6b675e' }
 const colorZona = (z) => ZC[z] || '#8a7f6a'
@@ -35,8 +35,8 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
         <div><label>Salida</label><input type="time" value={v.hora_fin} onChange={set('hora_fin')} /></div>
       </div>
       <div className="grid g2">
-        <div><label>Zona (vacío = la habitual de cada uno)</label><select value={v.zona} onChange={set('zona')}><option value="">— habitual —</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
-        <div><label>Posición (vacío = la habitual de cada uno)</label><select value={v.posicion} onChange={set('posicion')}><option value="">— habitual —</option>{POSICIONES.map((g) => <optgroup key={g.g} label={g.g}>{g.p.map((p) => <option key={p}>{p}</option>)}</optgroup>)}</select></div>
+        <div><label>Categoría (vacío = la habitual de cada uno)</label><select value={v.zona} onChange={(e) => setV({ ...v, zona: e.target.value, posicion: CATEGORIAS[e.target.value]?.includes(v.posicion) ? v.posicion : '' })}><option value="">— habitual —</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
+        <div><label>Posición (vacío = la habitual de cada uno)</label><select value={v.posicion} onChange={set('posicion')}><option value="">— habitual —</option>{(v.zona && CATEGORIAS[v.zona] ? [{ g: v.zona, p: CATEGORIAS[v.zona] }] : POSICIONES).map((g) => <optgroup key={g.g} label={g.g}>{g.p.map((p) => <option key={p}>{p}</option>)}</optgroup>)}</select></div>
         <div><label>Fiesta</label><select value={v.evento_id} onChange={set('evento_id')}><option value="">—</option>{eventos.map((e) => <option key={e.id} value={e.id}>{fmtFecha(e.fecha)} · {e.nombre}</option>)}</select></div>
       </div>
       <label>Personas ({sel.length} elegidas)</label>

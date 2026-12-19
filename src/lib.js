@@ -1,17 +1,31 @@
 import { supabase } from './supabase'
 
 export const ZONAS_PEDIDO = ['Barra 1', 'Barra 2', 'VIP', 'Barra VIP terraza', 'Barra terraza', "Barra Tiffany's"]
-export const POSICIONES = [
-  { g: 'Barras', p: ['Jefe de barra', 'Camarero'] },
-  { g: 'VIP', p: ['Hostess', 'VIP manager'] },
-  { g: 'Office', p: ['Jefe de office', 'Office', 'Lavavasos'] },
-  { g: 'Seguridad', p: ['Jefe de seguridad', 'Vigilante de seguridad', 'Controlador de accesos', 'Auxiliar de seguridad'] },
-  { g: 'Limpieza', p: ['Limpieza interna', 'Limpieza externa'] },
-  { g: 'Entrada', p: ['Taquilla', 'Guardarropa'] },
-]
+// Categorías (zonas) y las posiciones que hay dentro de cada una
+export const CATEGORIAS = {
+  Seguridad: ['Jefe de seguridad', 'Vigilante de seguridad', 'Controlador de accesos', 'Auxiliar de seguridad'],
+  Limpieza: ['Limpieza interna', 'Limpieza externa'],
+  Office: ['Jefe de office', 'Office', 'Lavavasos'],
+  'Barra 1': ['Jefe de barra', 'Camarero'],
+  'Barra 2': ['Jefe de barra', 'Camarero'],
+  "Barra Tiffany's": ['Jefe de barra', 'Camarero'],
+  'Barra terraza': ['Jefe de barra', 'Camarero'],
+  VIP: ['VIP manager', 'Hostess', 'Jefe de barra', 'Camarero'],
+  'Barra VIP terraza': ['Jefe de barra', 'Camarero', 'Hostess'],
+  Taquilla: ['Taquilla'],
+  Guardarropa: ['Guardarropa'],
+  Dirección: ['Directora', 'Subdirector/a'],
+  'Relaciones públicas': ['Relaciones públicas interno'],
+  Frankfurt: ['Cocina'],
+}
+export const POSICIONES = Object.entries(CATEGORIAS).map(([g, p]) => ({ g, p }))
 // Posición habitual a partir del puesto de la ficha
 export function posicionDe(t) {
   const x = (t?.puesto || '').toLowerCase()
+  if (/subdirect/.test(x)) return 'Subdirector/a'
+  if (/director/.test(x)) return 'Directora'
+  if (/relaciones|rrpp/.test(x)) return 'Relaciones públicas interno'
+  if (/cociner|frankfurt/.test(x)) return 'Cocina'
   if (/vip manager/.test(x)) return 'VIP manager'
   if (/host/.test(x)) return 'Hostess'
   if (/jefe de puerta|jefe de seguridad/.test(x)) return 'Jefe de seguridad'
@@ -32,7 +46,7 @@ export function posicionDe(t) {
 export const esSeguridad = (pos) => /seguridad|vigilante|controlador/i.test(pos || '')
 export const etiquetaPosicion = (pos, t) => (pos ? pos + (esSeguridad(pos) ? (t?.rol === 'externo' ? ' · externa' : ' · interna') : '') : '')
 
-export const ZONAS = ['Taquilla', ...ZONAS_PEDIDO, 'Office', 'Frankfurts', 'Shisha', 'Guardarropa', 'Seguridad', 'Limpieza', 'RRPP', 'Marketing', 'DJ', 'Dirección', 'Sala']
+export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha', 'Sala', 'Marketing', 'DJ']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
 export const ROLES = { directora: 'Dirección (acceso total)', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
 export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }

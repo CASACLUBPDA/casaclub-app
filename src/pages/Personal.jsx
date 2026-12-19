@@ -40,7 +40,7 @@ function Ficha({ t, onClose }) {
         <div><label>Email (para entrar en la app y recibir nóminas)</label>{inp('email', { type: 'email' })}</div><div><label>Teléfono</label>{inp('telefono')}</div>
         <div><label>Puesto</label>{inp('puesto')}</div>
         <div><label>Zona</label><select value={v.zona || ''} onChange={set('zona')} disabled={ro}><option value="">—</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
-        <div><label>Categoría</label>{inp('categoria', { list: 'cats' })}<datalist id="cats">{['Sala', 'Office', 'Seguridad', 'Limpieza', 'RRPP', 'Marketing', 'DJ', 'Dirección'].map((c) => <option key={c} value={c} />)}</datalist></div>
+        <div><label>Categoría</label>{inp('categoria', { list: 'cats' })}<datalist id="cats">{ZONAS.map((c) => <option key={c} value={c} />)}</datalist></div>
         <div><label>Rol en la app</label><select value={v.rol} onChange={set('rol')} disabled={ro}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label>Empresa externa (si no es de plantilla)</label>{inp('empresa', { placeholder: 'Ej. empresa de seguridad' })}</div>
         <div><label>Forma de pago</label><select value={v.tipo_pago} onChange={set('tipo_pago')} disabled={ro}>{Object.entries(TIPO_PAGO).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
