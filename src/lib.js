@@ -17,7 +17,7 @@ export const CATEGORIAS = {
   Dirección: ['Directora', 'Subdirector/a'],
   'Relaciones públicas': ['Relaciones públicas interno'],
   Frankfurt: ['Cocina'],
-  DJ: ['DJ sala principal', 'DJ'],
+  DJ: ['DJ sala principal', "DJ sala Tiffany's"],
 }
 export const POSICIONES = Object.entries(CATEGORIAS).map(([g, p]) => ({ g, p }))
 // Posición habitual a partir del puesto de la ficha
@@ -28,7 +28,7 @@ export function posicionDe(t) {
   if (/relaciones|rrpp/.test(x)) return 'Relaciones públicas interno'
   if (/cociner|frankfurt/.test(x)) return 'Cocina'
   if (/dj sala principal/.test(x)) return 'DJ sala principal'
-  if (/\bdj\b/.test(x)) return 'DJ'
+  if (/dj.*tiffany/.test(x)) return "DJ sala Tiffany's"
   if (/vip manager/.test(x)) return 'VIP manager'
   if (/host/.test(x)) return 'Hostess'
   if (/jefe de puerta|jefe de seguridad/.test(x)) return 'Jefe de seguridad'
