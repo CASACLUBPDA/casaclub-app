@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import { supabase } from '../supabase'
+import { useApp, useCarga, Modal, Kpi, Error, Vacio } from '../ui'
+import FicharBoton from './FicharBoton'
+import { fmtFecha, fmtHora, fmtEur, fmtNum, horasEntre, costeFichaje, q, hoyISO, isoDate, nombreCompleto } from '../lib'
+
+function MisFichajes() {
+  const { me } = useApp()
+  const { data, recargar } = useCarga(() => q(supabase.from('fichajes').select('*').eq('trabajador_id', me.id).is('periodo_id', null).order('entrada', { ascending: false })), [me.id])
+  const horas = (data || []).reduce((s, f) => s + horasEntre(f.entrada, f.salida), 0)
+  const ses = (data || []).filter((f) => f.salida).reduce((s, f) => s + Number(f.sesiones), 0)
+  const importe = (data || []).filter((f) => f.salida).reduce((s, f) => s + costeFichaje(f, me), 0)
+  return (
+    <>
+      <div className="grid g2">
+        <FicharBoton onCambio={recargar} />
+        <div className="grid g2" style={{ alignContent: 'start' }}>
+          <Kpi label="Horas este mes" value={fmtNum(horas, 1)} sub="Desde el último cierre de nóminas" />
+          {me.tipo_pago === 'sesion' ? <Kpi label="Sesiones" value={fmtNum(ses, 1)} /> : null}
+          {me.tipo_pago !== 'mensual' && <Kpi label="Importe estimado" value={fmtEur(importe)} sub="Orientativo, la nómina final la cierra dirección" />}
+        </div>
+      </div>
+      <div className="card scroll">
+        <h3>Mis fichajes del periodo</h3>
+        {data?.length === 0 ? <Vacio>Aún no has fichado este mes.</Vacio> :
+          <table className="tabla"><thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th className="n">Horas</th></tr></thead>
+            <tbody>{data?.map((f) => <tr key={f.id}><td>{fmtFecha(f.entrada)}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td><td className="n">{fmtNum(horasEntre(f.entrada, f.salida), 2)}</td></tr>)}</tbody></table>}
+      </div>
+    </>
+  )
+}
+
+function FichajeForm({ fichaje, trabajadores, onClose }) {
+  const loc = (d) => (d ? isoDate(d) + 'T' + new Date(d).toTimeString().slice(0, 5) : '')
+  const [v, setV] = useState({ trabajador_id: fichaje?.trabajador_id || '', entrada: loc(fichaje?.entrada) || hoyISO() + 'T23:30', salida: loc(fichaje?.salida), sesiones: fichaje?.sesiones ?? 1, nota: fichaje?.nota || '' })
+  const [err, setErr] = useState(null)
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
+  async function guardar() {
+    try {
+      const row = { trabajador_id: Number(v.trabajador_id), entrada: new Date(v.entrada).toISOString(), salida: v.salida ? new Date(v.salida).toISOString() : null, sesiones: Number(v.sesiones) || 1, nota: v.nota || null, manual: true }
+      if (!row.trabajador_id) throw new Error('Elige un trabajador')
+      if (fichaje?.id) await q(supabase.from('fichajes').update(row).eq('id', fichaje.id)); else await q(supabase.from('fichajes').insert(row))
+      onClose(true)
+    } catch (e) { setErr(e.message) }
+  }
+  async function borrar() { if (!confirm('¿Borrar este fichaje?')) return; await q(supabase.from('fichajes').delete().eq('id', fichaje.id)); onClose(true) }
+  return (
+    <Modal titulo={fichaje?.id ? 'Editar fichaje' : 'Añadir fichaje manual'} onClose={() => onClose(false)}>
+      <label>Trabajador</label>
+      <select value={v.trabajador_id} onChange={set('trabajador_id')}><option value="">—</option>{trabajadores.map((t) => <option key={t.id} value={t.id}>{nombreCompleto(t)}</option>)}</select>
+      <div className="grid g2"><div><label>Entrada</label><input type="datetime-local" value={v.entrada} onChange={set('entrada')} /></div><div><label>Salida</label><input type="datetime-local" value={v.salida} onChange={set('salida')} /></div></div>
+      <div className="grid g2"><div><label>Sesiones (para quien cobra por sesión)</label><input type="number" step="0.1" value={v.sesiones} onChange={set('sesiones')} /></div><div><label>Nota</label><input value={v.nota} onChange={set('nota')} /></div></div>
+      <Error msg={err} />
+      <div className="fila" style={{ marginTop: '1rem' }}><button className="btn" onClick={guardar}>Guardar</button>{fichaje?.id && <button className="btn rojo" onClick={borrar}>Borrar</button>}</div>
+    </Modal>
+  )
+}
+
+function TodosFichajes() {
+  const { es } = useApp()
+  const [desde, setDesde] = useState(isoDate(new Date(Date.now() - 2 * 864e5)))
+  const [hasta, setHasta] = useState(hoyISO())
+  const [edit, setEdit] = useState(null)
+  const { data: trab } = useCarga(() => q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')), [])
+  const { data, recargar } = useCarga(async () => {
+    const [a, b] = await Promise.all([
+      q(supabase.from('fichajes').select('*').is('salida', null).order('entrada', { ascending: false })),
+      q(supabase.from('fichajes').select('*').not('salida', 'is', null).gte('entrada', new Date(desde + 'T00:00:00').toISOString()).lte('entrada', new Date(hasta + 'T23:59:59').toISOString()).order('entrada', { ascending: false })),
+    ])
+    return [...a, ...b]
+  }, [desde, hasta])
+  const tmap = Object.fromEntries((trab || []).map((t) => [t.id, t]))
+  const dentro = (data || []).filter((f) => !f.salida)
+  const resto = (data || []).filter((f) => f.salida)
+  const fila = (f) => { const t = tmap[f.trabajador_id]; return (
+    <tr key={f.id}><td>{nombreCompleto(t)}<div className="mut">{t?.zona}{t?.empresa ? ' · ' + t.empresa : ''}</div></td><td>{fmtFecha(f.entrada)}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td>
+      <td className="n">{fmtNum(horasEntre(f.entrada, f.salida || new Date()), 2)}</td>{es.admin && <td className="n">{fmtEur(costeFichaje({ ...f, salida: f.salida || new Date() }, t))}</td>}
+      {es.admin && <td><button className="btn sec peq" onClick={() => setEdit(f)} disabled={!!f.periodo_id} title={f.periodo_id ? 'Mes ya cerrado' : ''}>Editar</button></td>}</tr>) }
+  return (
+    <>
+      <div className="card">
+        <div className="fila entre"><h3>Dentro ahora ({dentro.length})</h3>{es.admin && <button className="btn peq" onClick={() => setEdit({})}>+ Fichaje manual</button>}</div>
+        {dentro.length === 0 ? <p className="mut">Nadie fichado ahora mismo.</p> :
+          <div className="scroll"><table className="tabla"><tbody>{dentro.map(fila)}</tbody></table></div>}
+      </div>
+      <div className="card scroll">
+        <div className="fila entre"><h3>Registro de jornada</h3>
+          <div className="fila"><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} style={{ width: 'auto' }} /> a <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} style={{ width: 'auto' }} /></div></div>
+        <table className="tabla"><thead><tr><th>Trabajador</th><th>Día</th><th>Entrada</th><th>Salida</th><th className="n">Horas</th>{es.admin && <th className="n">Coste</th>}{es.admin && <th></th>}</tr></thead>
+          <tbody>{resto.map(fila)}</tbody></table>
+        {resto.length === 0 && <Vacio>Sin fichajes en estas fechas.</Vacio>}
+      </div>
+      {edit && <FichajeForm fichaje={edit} trabajadores={trab || []} onClose={(ok) => { setEdit(null); ok && recargar() }} />}
+    </>
+  )
+}
+
+export default function Fichaje() {
+  const { es } = useApp()
+  const [tab, setTab] = useState(es.gestor ? 'todos' : 'mio')
+  return (
+    <>
+      <h1>Fichaje</h1>
+      {es.gestor && <div className="tabs"><button className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Todo el equipo</button><button className={tab === 'mio' ? 'on' : ''} onClick={() => setTab('mio')}>Mi fichaje</button></div>}
+      {tab === 'mio' ? <MisFichajes /> : <TodosFichajes />}
+    </>
+  )
+}

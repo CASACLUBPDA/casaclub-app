@@ -1,0 +1,52 @@
+import { supabase } from './supabase'
+
+export const ZONAS_PEDIDO = ['Barra 1', 'Barra 2', 'VIP', 'Barra VIP terraza', 'Barra terraza', "Barra Tiffany's"]
+export const ZONAS = ['Taquilla', ...ZONAS_PEDIDO, 'Office', 'Frankfurts', 'Shisha', 'Guardarropa', 'Seguridad', 'Limpieza', 'RRPP', 'Marketing', 'DJ', 'Dirección', 'Sala']
+export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
+export const ROLES = { directora: 'Directora', encargado: 'Encargado/a', trabajador: 'Trabajador/a', externo: 'Externo' }
+export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }
+
+const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 })
+export const fmtEur = (n) => eur.format(Number(n) || 0)
+export const fmtNum = (n, d = 2) => (Number(n) || 0).toLocaleString('es-ES', { maximumFractionDigits: d })
+export const fmtPct = (n) => (isFinite(n) ? (n * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' %' : '—')
+export const fmtFecha = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) =>
+  d ? new Date(typeof d === 'string' && d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-ES', opts) : ''
+export const fmtHora = (d) => (d ? new Date(d).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '')
+export const hoyISO = () => isoDate(new Date())
+export function isoDate(d) {
+  const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10)
+}
+export const inicioMes = (d = new Date()) => isoDate(new Date(d.getFullYear(), d.getMonth(), 1))
+export const finMes = (d = new Date()) => isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+export function lunesDe(d) { const x = new Date(d); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return isoDate(x) }
+export function horasEntre(a, b) { if (!a || !b) return 0; return (new Date(b) - new Date(a)) / 3600000 }
+export const nombreCompleto = (t) => (t ? [t.nombre, t.apellidos].filter(Boolean).join(' ') : '')
+export const mesLargo = (iso) => { const t = fmtFecha(iso, { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1) }
+
+// importe de una línea de cierre: si no se apuntó efectivo/visas, usamos lo que marca el sistema
+export const importeLinea = (l) => (Number(l.total) > 0 ? Number(l.total) : Number(l.sistema) || 0)
+
+// coste de un fichaje según la tarifa del trabajador
+export function costeFichaje(f, t) {
+  if (!t) return 0
+  if (t.tipo_pago === 'hora') return horasEntre(f.entrada, f.salida) * Number(t.precio)
+  if (t.tipo_pago === 'sesion') return Number(f.sesiones || 1) * Number(t.precio)
+  return 0
+}
+
+export async function q(promise) {
+  const { data, error } = await promise
+  if (error) { console.error(error); throw new Error(traducirError(error.message)) }
+  return data
+}
+export function traducirError(m) {
+  if (/Invalid login credentials/i.test(m)) return 'Email o contraseña incorrectos'
+  if (/Email not confirmed/i.test(m)) return 'Tienes que confirmar tu email (revisa tu correo)'
+  if (/row-level security/i.test(m)) return 'No tienes permiso para hacer esto'
+  if (/rate limit/i.test(m)) return 'Demasiados intentos, espera unos minutos'
+  return m
+}
+export { supabase }
+
+export const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t)
