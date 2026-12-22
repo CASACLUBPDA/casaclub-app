@@ -19,16 +19,20 @@ import Promotores from './pages/Promotores'
 import Proveedores from './pages/Proveedores'
 import Perfil from './pages/Perfil'
 import Avisos from './pages/Avisos'
+import Ausencias from './pages/Ausencias'
 
+const noGestoria = (m) => m.rol !== 'gestoria'
+const plantilla = (m) => !['externo', 'gestoria'].includes(m.rol)
 const MENU = [
-  { to: '/', label: 'Inicio', i: '🏠', ver: () => true },
+  { to: '/', label: 'Inicio', i: '🏠', ver: noGestoria },
   { to: '/fichaje', label: 'Fichaje', i: '⏱️', ver: () => true },
   { to: '/horarios', label: 'Horarios', i: '📅', ver: () => true },
-  { to: '/anuncios', label: 'Tablón', i: '📌', ver: () => true },
-  { to: '/programacion', label: 'Programación', i: '🎉', ver: () => true },
-  { to: '/pedidos', label: 'Pedidos office', i: '📦', ver: (m) => m.rol !== 'externo' },
-  { to: '/nominas', label: 'Nóminas', i: '💶', ver: (m) => m.rol !== 'externo' },
-  { to: '/puerta', label: 'Puerta VIP', i: '🚪', ver: () => true },
+  { to: '/ausencias', label: 'Bajas y ausencias', i: '🩺', ver: (m) => m.rol !== 'externo' },
+  { to: '/anuncios', label: 'Tablón', i: '📌', ver: noGestoria },
+  { to: '/programacion', label: 'Programación', i: '🎉', ver: noGestoria },
+  { to: '/pedidos', label: 'Pedidos office', i: '📦', ver: plantilla },
+  { to: '/nominas', label: 'Nóminas', i: '💶', ver: plantilla },
+  { to: '/puerta', label: 'Puerta VIP', i: '🚪', ver: noGestoria },
   { to: '/reservas', label: 'Reservas VIP', i: '🍾', ver: (m) => m.acceso_vip || ['directora', 'encargado'].includes(m.rol) },
   { sep: 'Dirección', ver: (m) => ['directora', 'encargado'].includes(m.rol) || m.gestion_vip },
   { to: '/facturacion', label: 'Facturación', i: '📊', ver: (m) => m.rol === 'directora' },
@@ -39,6 +43,7 @@ const MENU = [
   { to: '/avisos', label: 'Avisos', i: '🔔', ver: (m) => m.rol === 'directora' },
 ]
 const BNAV = ['/', '/fichaje', '/horarios', '/pedidos', '/nominas']
+const BNAV_GESTORIA = ['/fichaje', '/horarios', '/ausencias']
 
 function Layout({ me, children }) {
   const [abierto, setAbierto] = useState(false)
@@ -73,7 +78,7 @@ function Layout({ me, children }) {
         <main className="main">{children}</main>
       </div>
       <nav className="bnav">
-        {items.filter((x) => BNAV.includes(x.to)).map((x) => (
+        {items.filter((x) => (me.rol === 'gestoria' ? BNAV_GESTORIA : BNAV).includes(x.to)).map((x) => (
           <NavLink key={x.to} to={x.to} end className={({ isActive }) => (isActive ? 'activo' : '')}><span className="i">{x.i}</span>{x.label.split(' ')[0]}</NavLink>
         ))}
       </nav>
@@ -111,29 +116,32 @@ export default function App() {
       <button className="btn" onClick={() => supabase.auth.signOut()}>Salir</button>
     </div>
   )
-  const es = { admin: me.rol === 'directora', gestor: ['directora', 'encargado'].includes(me.rol), vip: me.acceso_vip || ['directora', 'encargado'].includes(me.rol), vipManager: me.rol === 'directora' || !!me.gestion_vip }
+  const es = { admin: me.rol === 'directora', gestoria: me.rol === 'gestoria', gestor: ['directora', 'encargado'].includes(me.rol), vip: me.acceso_vip || ['directora', 'encargado'].includes(me.rol), vipManager: me.rol === 'directora' || !!me.gestion_vip }
   return (
     <AppCtx.Provider value={{ me, es, recargarMe: cargarMe }}>
       <HashRouter>
         <Layout me={me}>
           <Routes>
-            <Route path="/" element={<Inicio />} />
             <Route path="/fichaje" element={<Fichaje />} />
             <Route path="/horarios" element={<Horarios />} />
-            <Route path="/anuncios" element={<Anuncios />} />
-            <Route path="/programacion" element={<Programacion />} />
-            {me.rol !== 'externo' && <Route path="/pedidos" element={<Pedidos />} />}
-            {me.rol !== 'externo' && <Route path="/nominas" element={<Nominas />} />}
-            <Route path="/puerta" element={<Puerta />} />
-            {es.vip && <Route path="/reservas" element={<Reservas />} />}
-            {es.admin && <Route path="/facturacion" element={<Facturacion />} />}
-            {es.admin && <Route path="/gasto-personal" element={<GastoPersonal />} />}
-            {es.gestor && <Route path="/personal" element={<Personal />} />}
-            {es.gestor && <Route path="/proveedores" element={<Proveedores />} />}
-            {es.vipManager && <Route path="/promotores" element={<Promotores />} />}
-            {es.admin && <Route path="/avisos" element={<Avisos />} />}
+            {me.rol !== 'externo' && <Route path="/ausencias" element={<Ausencias />} />}
             <Route path="/perfil" element={<Perfil />} />
-            <Route path="*" element={<Navigate to="/" />} />
+            {!es.gestoria && <>
+              <Route path="/" element={<Inicio />} />
+              <Route path="/anuncios" element={<Anuncios />} />
+              <Route path="/programacion" element={<Programacion />} />
+              {me.rol !== 'externo' && <Route path="/pedidos" element={<Pedidos />} />}
+              {me.rol !== 'externo' && <Route path="/nominas" element={<Nominas />} />}
+              <Route path="/puerta" element={<Puerta />} />
+              {es.vip && <Route path="/reservas" element={<Reservas />} />}
+              {es.admin && <Route path="/facturacion" element={<Facturacion />} />}
+              {es.admin && <Route path="/gasto-personal" element={<GastoPersonal />} />}
+              {es.gestor && <Route path="/personal" element={<Personal />} />}
+              {es.gestor && <Route path="/proveedores" element={<Proveedores />} />}
+              {es.vipManager && <Route path="/promotores" element={<Promotores />} />}
+              {es.admin && <Route path="/avisos" element={<Avisos />} />}
+            </>}
+            <Route path="*" element={<Navigate to={es.gestoria ? '/fichaje' : '/'} />} />
           </Routes>
         </Layout>
       </HashRouter>

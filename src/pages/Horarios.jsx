@@ -80,7 +80,7 @@ export default function Horarios() {
   const [msg, setMsg] = useState(null)
   const [vista, setVista] = useState('tarjetas')
   const domingo = sumarDias(lunes, 6)
-  const { data: trab } = useCarga(() => es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')) : q(supabase.rpc('equipo')), [])
+  const { data: trab } = useCarga(() => es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).neq('rol', 'gestoria').order('nombre')) : q(supabase.rpc('equipo')), [])
   const { data: eventos } = useCarga(() => q(supabase.from('eventos').select('*').gte('fecha', sumarDias(lunes, -7)).order('fecha')), [lunes])
   const { data, recargar } = useCarga(() => {
     let x = supabase.from('horarios').select('*').gte('fecha', lunes).lte('fecha', domingo).order('hora_inicio')

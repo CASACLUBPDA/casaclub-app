@@ -23,7 +23,7 @@ export default function Perfil() {
           <h3>{me.nombre} {me.apellidos}</h3>
           <p className="mut">{me.puesto || '—'} · {me.zona || '—'} · {ROLES[me.rol]?.split(':')[0]}</p>
           <p>Email: <strong>{me.email || '—'}</strong></p>
-          {me.rol !== 'externo' && <p>Tarifa: <strong>{fmtEur(me.precio)}</strong> ({TIPO_PAGO[me.tipo_pago]})</p>}
+          {!['externo', 'gestoria'].includes(me.rol) && <p>Tarifa: <strong>{fmtEur(me.precio)}</strong> ({TIPO_PAGO[me.tipo_pago]})</p>}
           {priv && <p className="mut">DNI: {priv.dni || '—'} · Nº SS: {priv.num_ss || '—'}<br />Cuenta: {priv.iban || '—'}</p>}
           <p className="mut">Si algún dato no es correcto, avisa a dirección.</p>
         </div>
