@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Kpi, Error, Vacio } from '../ui'
 import FicharBoton from './FicharBoton'
-import { fmtFecha, fmtHora, fmtEur, fmtNum, horasEntre, costeFichaje, q, hoyISO, isoDate, nombreCompleto } from '../lib'
+import { fmtFecha, fmtHora, fmtEur, fmtNum, horasEntre, costeFichaje, q, hoyISO, isoDate, inicioMes, nombreCompleto } from '../lib'
 
 function MisFichajes() {
   const { me } = useApp()
@@ -56,16 +56,26 @@ function FichajeForm({ fichaje, trabajadores, onClose }) {
   )
 }
 
+// El servidor devuelve como máximo 1000 filas por consulta: se piden por páginas
+async function todas(consulta) {
+  const filas = []
+  for (;;) {
+    const p = await q(consulta(filas.length, filas.length + 999))
+    filas.push(...p)
+    if (p.length < 1000) return filas
+  }
+}
+
 function TodosFichajes() {
   const { es } = useApp()
-  const [desde, setDesde] = useState(isoDate(new Date(Date.now() - 2 * 864e5)))
+  const [desde, setDesde] = useState(es.gestoria ? inicioMes() : isoDate(new Date(Date.now() - 2 * 864e5)))
   const [hasta, setHasta] = useState(hoyISO())
   const [edit, setEdit] = useState(null)
-  const { data: trab } = useCarga(() => q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')), [])
+  const { data: trab } = useCarga(() => (es.gestoria ? q(supabase.rpc('equipo')) : q(supabase.from('trabajadores').select('*').eq('activo', true).neq('rol', 'gestoria').order('nombre'))), [])
   const { data, recargar } = useCarga(async () => {
     const [a, b] = await Promise.all([
       q(supabase.from('fichajes').select('*').is('salida', null).order('entrada', { ascending: false })),
-      q(supabase.from('fichajes').select('*').not('salida', 'is', null).gte('entrada', new Date(desde + 'T00:00:00').toISOString()).lte('entrada', new Date(hasta + 'T23:59:59').toISOString()).order('entrada', { ascending: false })),
+      todas((a, b) => supabase.from('fichajes').select('*').not('salida', 'is', null).gte('entrada', new Date(desde + 'T00:00:00').toISOString()).lte('entrada', new Date(hasta + 'T23:59:59').toISOString()).order('entrada', { ascending: false }).order('id').range(a, b)),
     ])
     return [...a, ...b]
   }, [desde, hasta])
@@ -97,7 +107,7 @@ function TodosFichajes() {
 
 export default function Fichaje() {
   const { es } = useApp()
-  const [tab, setTab] = useState(es.gestor ? 'todos' : 'mio')
+  const [tab, setTab] = useState(es.gestor || es.gestoria ? 'todos' : 'mio')
   return (
     <>
       <h1>Fichaje</h1>

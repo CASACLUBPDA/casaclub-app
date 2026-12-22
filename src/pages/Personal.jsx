@@ -18,6 +18,7 @@ function Ficha({ t, onClose }) {
       const { id, user_id, created_at, ...row } = v
       row.email = row.email ? row.email.trim().toLowerCase() : null
       row.precio = Number(row.precio) || 0
+      if (row.rol === 'gestoria') Object.assign(row, { acceso_vip: false, gestion_vip: false, tipo_pago: 'hora', precio: 0, contrato: null })
       if (!row.nombre) throw new Error('Pon el nombre')
       let tid = id
       if (id) await q(supabase.from('trabajadores').update(row).eq('id', id)); else tid = (await q(supabase.from('trabajadores').insert(row).select()))[0].id
@@ -86,7 +87,7 @@ export default function Personal() {
         <label className="fila" style={{ margin: 0, color: 'var(--tinta)' }}><input type="checkbox" style={{ width: 'auto' }} checked={f.activos} onChange={(e) => setF({ ...f, activos: e.target.checked })} /> Solo activos</label>
         <span className="mut">{lista.length} personas</span>
       </div>
-      {[['Plantilla', lista.filter((t) => t.rol !== 'externo')], ['Externos (facturan: DJ, seguridad o limpieza externa…)', lista.filter((t) => t.rol === 'externo')]].map(([titulo, l]) => l.length > 0 && (
+      {[['Plantilla', lista.filter((t) => !['externo', 'gestoria'].includes(t.rol))], ['Gestoría (solo consulta)', lista.filter((t) => t.rol === 'gestoria')], ['Externos (facturan: DJ, seguridad o limpieza externa…)', lista.filter((t) => t.rol === 'externo')]].map(([titulo, l]) => l.length > 0 && (
       <div key={titulo} className="card scroll">
         <h3>{titulo} <span className="mut" style={{ fontSize: '.85rem', fontWeight: 400 }}>· {l.length}</span></h3>
         <table className="tabla"><thead><tr><th>Nombre</th><th>Posición</th><th>Categoría</th>{es.admin && <th className="n">Tarifa</th>}<th>App</th></tr></thead>

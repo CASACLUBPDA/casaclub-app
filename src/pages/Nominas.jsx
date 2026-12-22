@@ -34,7 +34,7 @@ function MesEnCurso() {
   const [msg, setMsg] = useState(null); const [err, setErr] = useState(null)
   const { data, recargar } = useCarga(async () => {
     const [trab, fich] = await Promise.all([
-      q(supabase.from('trabajadores').select('*').eq('activo', true).neq('rol', 'externo').order('nombre')),
+      q(supabase.from('trabajadores').select('*').eq('activo', true).not('rol', 'in', '(externo,gestoria)').order('nombre')),
       q(supabase.from('fichajes').select('*').is('periodo_id', null).not('salida', 'is', null)),
     ])
     const filas = trab.map((t) => {
