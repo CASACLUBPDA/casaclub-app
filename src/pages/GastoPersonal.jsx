@@ -26,14 +26,16 @@ export default function GastoPersonal() {
   const mensuales = data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && t.rol !== 'externo').reduce((s, t) => s + n(t.precio), 0)
   const fact = data.cierres.reduce((s, c) => s + c.cierre_lineas.reduce((a, l) => a + importeLinea(l), 0), 0)
   const ext = data.facturas.reduce((s, f) => s + n(f.importe), 0)
-  const estFich = data.fich.reduce((s, f) => s + costeFichaje(f, tm[f.trabajador_id]), 0)
+  // Los externos (DJ, seguridad o limpieza externa) cuentan por su factura, no por fichajes
+  const fichP = data.fich.filter((f) => tm[f.trabajador_id]?.rol !== 'externo')
+  const estFich = fichP.reduce((s, f) => s + costeFichaje(f, tm[f.trabajador_id]), 0)
   const cerrado = data.periodo?.cerrado
   const pagosApp = cerrado ? data.periodo.nomina_lineas.reduce((s, l) => s + n(l.total), 0) : estFich + mensuales
   // Lo que la app calcula que cobra cada persona (horas × tarifa, sesiones o sueldo fijo)
   const porPersona = {}
   if (cerrado) data.periodo.nomina_lineas.forEach((l) => { porPersona[l.trabajador_id] = (porPersona[l.trabajador_id] || 0) + n(l.total) })
   else {
-    data.fich.forEach((f) => { porPersona[f.trabajador_id] = (porPersona[f.trabajador_id] || 0) + costeFichaje(f, tm[f.trabajador_id]) })
+    fichP.forEach((f) => { porPersona[f.trabajador_id] = (porPersona[f.trabajador_id] || 0) + costeFichaje(f, tm[f.trabajador_id]) })
     data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && t.rol !== 'externo').forEach((t) => { porPersona[t.id] = (porPersona[t.id] || 0) + n(t.precio) })
   }
   // Con resumen de la gestoría: coste empresa de las nóminas + lo que se paga por encima del líquido de nómina
@@ -46,7 +48,7 @@ export default function GastoPersonal() {
   const semanas = {}
   const key = (d) => lunesDe(new Date(d))
   data.cierres.forEach((c) => { const k = key(c.fecha + 'T12:00:00'); (semanas[k] ||= { f: 0, p: 0, e: 0 }).f += c.cierre_lineas.reduce((a, l) => a + importeLinea(l), 0) })
-  data.fich.forEach((f) => { const d = new Date(f.entrada); d.setHours(d.getHours() - 8); const k = key(d); (semanas[k] ||= { f: 0, p: 0, e: 0 }).p += costeFichaje(f, tm[f.trabajador_id]) })
+  fichP.forEach((f) => { const d = new Date(f.entrada); d.setHours(d.getHours() - 8); const k = key(d); (semanas[k] ||= { f: 0, p: 0, e: 0 }).p += costeFichaje(f, tm[f.trabajador_id]) })
   data.facturas.forEach((f) => { const k = key(f.fecha + 'T12:00:00'); (semanas[k] ||= { f: 0, p: 0, e: 0 }).e += n(f.importe) })
   // en meses cerrados sin fichajes (datos importados), repartimos la nómina por facturación
   const sinFich = (cerrado && estFich === 0) || !!res
@@ -69,7 +71,7 @@ export default function GastoPersonal() {
         <Kpi label="% gasto de personal" value={fmtPct(fact ? coste / fact : NaN)} sub={mesLargo(desde)} />
         <Kpi label="Facturación" value={fmtEur(fact)} />
         <Kpi label="Personal en nómina" value={fmtEur(nominas)} sub={res ? `Gestoría ${fmtEur(res.coste_total)} + fuera de nómina ${fmtEur(extraFuera)}` : fmtPct(fact ? nominas / fact : NaN) + ' de la facturación'} />
-        <Kpi label="Facturas externos" value={fmtEur(ext)} sub="Seguridad, limpieza…" />
+        <Kpi label="Facturas externos" value={fmtEur(ext)} sub="Seguridad, limpieza, DJ…" />
       </div>
       <div className="grid g2">
         <div className="card scroll"><h3>Por semana</h3>
@@ -88,7 +90,7 @@ export default function GastoPersonal() {
         <div className="grid g2">
           <div><label>Fecha</label><input type="date" value={edit.fecha || ''} onChange={(e) => setEdit({ ...edit, fecha: e.target.value })} /></div>
           <div><label>Empresa</label><input value={edit.empresa || ''} onChange={(e) => setEdit({ ...edit, empresa: e.target.value })} /></div>
-          <div><label>Tipo</label><select value={edit.categoria} onChange={(e) => setEdit({ ...edit, categoria: e.target.value })}><option value="seguridad">Seguridad</option><option value="limpieza">Limpieza</option><option value="otros">Otros</option></select></div>
+          <div><label>Tipo</label><select value={edit.categoria} onChange={(e) => setEdit({ ...edit, categoria: e.target.value })}><option value="seguridad">Seguridad</option><option value="limpieza">Limpieza</option><option value="dj">DJ</option><option value="otros">Otros</option></select></div>
           <div><label>Importe (€)</label><input type="number" step="0.01" value={edit.importe ?? ''} onChange={(e) => setEdit({ ...edit, importe: e.target.value })} /></div>
         </div>
         <label>Concepto</label><input value={edit.concepto || ''} onChange={(e) => setEdit({ ...edit, concepto: e.target.value })} />

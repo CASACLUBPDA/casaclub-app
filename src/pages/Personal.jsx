@@ -38,7 +38,7 @@ function Ficha({ t, onClose }) {
       <div className="grid g2">
         <div><label>Nombre</label>{inp('nombre')}</div><div><label>Apellidos</label>{inp('apellidos')}</div>
         <div><label>Email (para entrar en la app y recibir nóminas)</label>{inp('email', { type: 'email' })}</div><div><label>Teléfono</label>{inp('telefono')}</div>
-        <div><label>Categoría</label><select value={v.zona || ''} onChange={(e) => setV({ ...v, zona: e.target.value, categoria: e.target.value })} disabled={ro}><option value="">—</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
+        <div><label>Categoría</label><select value={v.zona || ''} onChange={(e) => setV({ ...v, zona: e.target.value, categoria: e.target.value, ...(e.target.value === 'DJ' ? { rol: 'externo', contrato: 'Externo (factura)' } : {}) })} disabled={ro}><option value="">—</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
         <div><label>Posición habitual</label>{inp('puesto', { list: 'posiciones', placeholder: 'Elige o escribe' })}<datalist id="posiciones">{(CATEGORIAS[v.zona] || Object.values(CATEGORIAS).flat()).map((c) => <option key={c} value={c} />)}</datalist></div>
         <div><label>Permisos en la app</label><select value={v.rol} onChange={set('rol')} disabled={ro}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label>Empresa externa (si no es de plantilla)</label>{inp('empresa', { placeholder: 'Ej. empresa de seguridad' })}</div>
