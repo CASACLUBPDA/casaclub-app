@@ -85,18 +85,18 @@ function TodosFichajes() {
   const fila = (f) => { const t = tmap[f.trabajador_id]; return (
     <tr key={f.id}><td>{nombreCompleto(t)}<div className="mut">{t?.zona}{t?.empresa ? ' · ' + t.empresa : ''}</div></td><td>{fmtFecha(f.entrada)}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td>
       <td className="n">{fmtNum(horasEntre(f.entrada, f.salida || new Date()), 2)}</td>{es.admin && <td className="n">{fmtEur(costeFichaje({ ...f, salida: f.salida || new Date() }, t))}</td>}
-      {es.admin && <td><button className="btn sec peq" onClick={() => setEdit(f)} disabled={!!f.periodo_id} title={f.periodo_id ? 'Mes ya cerrado' : ''}>Editar</button></td>}</tr>) }
+      {es.editaFichajes && <td><button className="btn sec peq" onClick={() => setEdit(f)} disabled={!!f.periodo_id} title={f.periodo_id ? 'Mes ya cerrado' : ''}>Editar</button></td>}</tr>) }
   return (
     <>
       <div className="card">
-        <div className="fila entre"><h3>Dentro ahora ({dentro.length})</h3>{es.admin && <button className="btn peq" onClick={() => setEdit({})}>+ Fichaje manual</button>}</div>
+        <div className="fila entre"><h3>Dentro ahora ({dentro.length})</h3>{es.editaFichajes && <button className="btn peq" onClick={() => setEdit({})}>+ Fichaje manual</button>}</div>
         {dentro.length === 0 ? <p className="mut">Nadie fichado ahora mismo.</p> :
           <div className="scroll"><table className="tabla"><tbody>{dentro.map(fila)}</tbody></table></div>}
       </div>
       <div className="card scroll">
         <div className="fila entre"><h3>Registro de jornada</h3>
           <div className="fila"><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} style={{ width: 'auto' }} /> a <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} style={{ width: 'auto' }} /></div></div>
-        <table className="tabla"><thead><tr><th>Trabajador</th><th>Día</th><th>Entrada</th><th>Salida</th><th className="n">Horas</th>{es.admin && <th className="n">Coste</th>}{es.admin && <th></th>}</tr></thead>
+        <table className="tabla"><thead><tr><th>Trabajador</th><th>Día</th><th>Entrada</th><th>Salida</th><th className="n">Horas</th>{es.admin && <th className="n">Coste</th>}{es.editaFichajes && <th></th>}</tr></thead>
           <tbody>{resto.map(fila)}</tbody></table>
         {resto.length === 0 && <Vacio>Sin fichajes en estas fechas.</Vacio>}
       </div>
@@ -107,11 +107,11 @@ function TodosFichajes() {
 
 export default function Fichaje() {
   const { es } = useApp()
-  const [tab, setTab] = useState(es.gestor ? 'todos' : 'mio')
+  const [tab, setTab] = useState(es.admin || es.gestoria ? 'todos' : 'mio')
   return (
     <>
       <h1>Fichaje</h1>
-      {(es.gestor || es.gestoria) && <div className="tabs"><button className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Todo el equipo</button><button className={tab === 'mio' ? 'on' : ''} onClick={() => setTab('mio')}>Mi fichaje</button></div>}
+      {(es.admin || es.gestoria) && <div className="tabs"><button className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Todo el equipo</button><button className={tab === 'mio' ? 'on' : ''} onClick={() => setTab('mio')}>Mi fichaje</button></div>}
       {tab === 'mio' ? <MisFichajes /> : <TodosFichajes />}
     </>
   )

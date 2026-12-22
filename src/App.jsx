@@ -113,7 +113,7 @@ export default function App() {
       <button className="btn" onClick={() => supabase.auth.signOut()}>Salir</button>
     </div>
   )
-  const es = { admin: me.rol === 'directora', gestoria: !!me.acceso_gestoria, gestor: ['directora', 'encargado'].includes(me.rol), vip: me.acceso_vip || ['directora', 'encargado'].includes(me.rol), vipManager: me.rol === 'directora' || !!me.gestion_vip }
+  const es = { admin: me.rol === 'directora', gestoria: !!me.acceso_gestoria, gestor: ['directora', 'encargado'].includes(me.rol), vip: me.acceso_vip || ['directora', 'encargado'].includes(me.rol), vipManager: me.rol === 'directora' || !!me.gestion_vip, editaFichajes: !!me.edita_fichajes }
   return (
     <AppCtx.Provider value={{ me, es, recargarMe: cargarMe }}>
       <HashRouter>
