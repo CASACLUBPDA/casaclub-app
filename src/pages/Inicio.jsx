@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Kpi } from '../ui'
 import FicharBoton from './FicharBoton'
-import { fmtFecha, fmtEur, hoyISO, inicioMes, finMes, q, importeLinea, isoDate } from '../lib'
+import { fmtFecha, fmtEur, hoyISO, inicioMes, finMes, q, importeLinea, isoDate, horaTurno } from '../lib'
 
 export default function Inicio() {
   const { me, es } = useApp()
@@ -49,7 +49,7 @@ export default function Inicio() {
             <h3>Mis próximos turnos</h3>
             {!data ? '…' : data.turnos.length === 0 ? <p className="mut">No tienes turnos en los próximos 7 días.</p> :
               data.turnos.map((t) => <div key={t.id} className="fila entre" style={{ padding: '.35rem 0', borderBottom: '1px solid var(--linea)' }}>
-                <strong>{fmtFecha(t.fecha)}</strong><span>{t.hora_inicio?.slice(0, 5)}–{t.hora_fin?.slice(0, 5)} · {t.zona}</span></div>)}
+                <strong>{fmtFecha(t.fecha)}</strong><span>{horaTurno(t)} · {t.zona}</span></div>)}
             <p><Link to="/horarios">Ver todos los horarios →</Link></p>
           </div>
         </div>

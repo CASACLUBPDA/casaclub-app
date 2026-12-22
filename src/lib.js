@@ -109,6 +109,9 @@ export async function cargarFestivos() {
 
 export const fmtTarifa = (r) => (!r ? 'Normal' : r.tipo === 'fijo' ? '+' + Number(r.valor).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : Number(r.valor) === 1 ? 'Normal' : '×' + Number(r.valor).toLocaleString('es-ES'))
 
+// Horario de un turno: si no tiene hora de salida, es "hasta fin de sesión"
+export const horaTurno = (h, corto = false) => `${h?.hora_inicio?.slice(0, 5) || '?'}–${h?.hora_fin ? h.hora_fin.slice(0, 5) : (corto ? 'fin' : 'fin de sesión')}`
+
 export async function q(promise) {
   const { data, error } = await promise
   if (error) { console.error(error); throw new Error(traducirError(error.message)) }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Error, Vacio } from '../ui'
-import { q, fmtFecha, fmtEur, fmtNum, horasEntre, costeFichaje, plusFestivo, fmtTarifa, nombreCompleto, hoyISO, isoDate } from '../lib'
+import { q, fmtFecha, fmtEur, fmtNum, horasEntre, costeFichaje, plusFestivo, fmtTarifa, nombreCompleto, hoyISO, isoDate, horaTurno } from '../lib'
 
 const RAPIDAS = [['multiplicador', 1.5], ['multiplicador', 1.7], ['multiplicador', 2]]
 
@@ -73,7 +73,7 @@ function Dia({ dia, onBorrado }) {
             {!bloqueado && <td><input type="checkbox" style={{ width: 'auto' }} checked={!!sel[r.t.id]} onChange={(e) => setSel({ ...sel, [r.t.id]: e.target.checked })} /></td>}
             <td><strong>{nombreCompleto(r.t)}</strong><div className="mut">{r.t.zona} · {fmtEur(r.t.precio)}/{r.t.tipo_pago === 'sesion' ? 'sesión' : r.t.tipo_pago === 'mensual' ? 'mes' : 'h'}</div>
               {r.fs.length > 0 && <div className="mut solo-movil">{fmtNum(r.fs.reduce((s, f) => s + horasEntre(f.entrada, f.salida || new Date()), 0), 1)} h · normal {fmtEur(r.base)}</div>}</td>
-            <td className="ocm">{r.turno ? `${(r.turno.hora_inicio || '').slice(0, 5)}–${(r.turno.hora_fin || '').slice(0, 5)}` : <span className="mut">—</span>}</td>
+            <td className="ocm">{r.turno ? horaTurno(r.turno) : <span className="mut">—</span>}</td>
             <td className="n ocm">{r.fs.length ? fmtNum(r.fs.reduce((s, f) => s + horasEntre(f.entrada, f.salida || new Date()), 0), 2) : <span className="mut">—</span>}</td>
             <td>{editando === r.t.id ? <EditorTarifa valor={r.tarifa} onGuardar={(x) => poner([r.t.id], x)} /> :
               <span className={'chip' + (r.tarifa ? ' entregado' : '')} style={{ cursor: bloqueado ? 'default' : 'pointer' }} onClick={() => !bloqueado && setEditando(r.t.id)}>{fmtTarifa(r.tarifa)}{!bloqueado && ' ✎'}</span>}

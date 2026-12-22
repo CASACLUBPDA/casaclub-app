@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AvisarEquipo } from './Avisos'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Error, Vacio } from '../ui'
-import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, CATEGORIAS, posicionDe, etiquetaPosicion } from '../lib'
+import { cap, fmtFecha, isoDate, lunesDe, q, ZONAS, nombreCompleto, hoyISO, POSICIONES, CATEGORIAS, posicionDe, etiquetaPosicion, horaTurno } from '../lib'
 
 const ZC = { 'Barra 1': '#EC6B24', 'Barra 2': '#F5A524', VIP: '#B8892B', 'Barra VIP terraza': '#C2185B', 'Barra terraza': '#2E9D6A', "Barra Tiffany's": '#38B6FF', Seguridad: '#141110', Taquilla: '#7B5CD6', Guardarropa: '#9C6ADE', Limpieza: '#6b675e', Office: '#4E7D8C', Dirección: '#D9521A', 'Relaciones públicas': '#E05297', Frankfurt: '#A0522D', DJ: '#5B3FD6' }
 const ordenZona = (z) => { const i = ZONAS.indexOf(z); return i < 0 ? 99 : i }
@@ -12,7 +12,7 @@ const iniciales = (t) => (((t?.nombre || '?')[0] || '') + ((t?.apellidos || '')[
 const sumarDias = (iso, n) => isoDate(new Date(new Date(iso + 'T12:00:00').getTime() + n * 864e5))
 
 function TurnoForm({ turno, trabajadores, eventos, onClose }) {
-  const [v, setV] = useState({ fecha: turno.fecha || hoyISO(), hora_inicio: turno.hora_inicio?.slice(0, 5) || '23:30', hora_fin: turno.hora_fin?.slice(0, 5) || '06:00', zona: turno.zona || '', posicion: turno.posicion || '', evento_id: turno.evento_id || '', nota: turno.nota || '' })
+  const [v, setV] = useState({ fecha: turno.fecha || hoyISO(), hora_inicio: turno.hora_inicio?.slice(0, 5) || '23:30', hora_fin: turno.id ? (turno.hora_fin?.slice(0, 5) || '') : '', zona: turno.zona || '', posicion: turno.posicion || '', evento_id: turno.evento_id || '', nota: turno.nota || '' })
   const [sel, setSel] = useState(turno.trabajador_id ? [turno.trabajador_id] : [])
   const [filtro, setFiltro] = useState('')
   const [err, setErr] = useState(null)
@@ -34,7 +34,9 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
       <div className="grid g3">
         <div><label>Día</label><input type="date" value={v.fecha} onChange={set('fecha')} /></div>
         <div><label>Entrada</label><input type="time" value={v.hora_inicio} onChange={set('hora_inicio')} /></div>
-        <div><label>Salida</label><input type="time" value={v.hora_fin} onChange={set('hora_fin')} /></div>
+        <div><label>Salida</label>
+          <div className="tabs" style={{ margin: 0 }}><button type="button" className={!v.hora_fin ? 'on' : ''} onClick={() => setV({ ...v, hora_fin: '' })}>Fin de sesión</button><button type="button" className={v.hora_fin ? 'on' : ''} onClick={() => setV({ ...v, hora_fin: v.hora_fin || '06:00' })}>Hora concreta</button></div>
+          {v.hora_fin ? <input type="time" value={v.hora_fin} onChange={set('hora_fin')} style={{ marginTop: '.4rem' }} /> : <div className="mut" style={{ fontSize: '.8rem', marginTop: '.4rem' }}>La hora real de salida la dará el fichaje.</div>}</div>
       </div>
       <div className="grid g2">
         <div><label>Categoría (vacío = la habitual de cada uno)</label><select value={v.zona} onChange={(e) => setV({ ...v, zona: e.target.value, posicion: CATEGORIAS[e.target.value]?.includes(v.posicion) ? v.posicion : '' })}><option value="">— habitual —</option>{ZONAS.map((z) => <option key={z}>{z}</option>)}</select></div>
@@ -67,7 +69,7 @@ function TablaSemana({ dias, data, tm, me, hoy, onEdit }) {
           <tr key={id} className={id === me.id ? 'yo' : ''}>
             <td style={{ borderLeft: `4px solid ${colorZona(z)}` }}><strong>{nombreCompleto(t) || '—'}</strong><div className="mut">{z}</div></td>
             {dias.map((d) => { const hs = data.filter((h) => h.fecha === d && h.trabajador_id === id)
-              return <td key={d} className={d === hoy ? 'hoy' : ''}>{hs.map((h) => <div key={h.id} className="hz-celda" style={{ '--zc': colorZona(h.zona), cursor: onEdit ? 'pointer' : 'default' }} onClick={() => onEdit && onEdit(h)}><b>{h.hora_inicio?.slice(0, 5)}–{h.hora_fin?.slice(0, 5)}</b><span>{h.posicion || h.zona}</span></div>)}</td> })}
+              return <td key={d} className={d === hoy ? 'hoy' : ''}>{hs.map((h) => <div key={h.id} className="hz-celda" style={{ '--zc': colorZona(h.zona), cursor: onEdit ? 'pointer' : 'default' }} onClick={() => onEdit && onEdit(h)}><b>{horaTurno(h, true)}</b><span>{h.posicion || h.zona}</span></div>)}</td> })}
           </tr>))}</tbody>
       </table>
     </div>)
@@ -112,7 +114,7 @@ export default function Horarios() {
         <div className="hz-hero">
           <div className="hz-hero-l">Tu próximo turno</div>
           <div className="hz-hero-d">{cap(fmtFecha(proximo.fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
-          <div className="hz-hero-h">{hm(proximo.hora_inicio)} – {hm(proximo.hora_fin)}</div>
+          <div className="hz-hero-h">{hm(proximo.hora_inicio)} – {proximo.hora_fin ? hm(proximo.hora_fin) : 'fin de sesión'}</div>
           <div className="hz-hero-z">📍 {proximo.zona || 'Sin zona'}</div>
         </div>)}
 
@@ -168,7 +170,7 @@ export default function Horarios() {
                       <div key={h.id} className={'hz-per' + (yo ? ' yo' : '')} style={{ cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
                         <span className="hz-av">{iniciales(t)}</span>
                         <span className="hz-nom">{nombreCompleto(t) || '—'}{yo && <em> · tú</em>}{(h.posicion || posicionDe(t)) && <small className="hz-pos">{etiquetaPosicion(h.posicion || posicionDe(t), t)}</small>}</span>
-                        <span className="hz-hora">{hm(h.hora_inicio)}–{hm(h.hora_fin)}</span>
+                        <span className="hz-hora">{horaTurno(h)}</span>
                       </div>)
                   })}
                 </div>))}
