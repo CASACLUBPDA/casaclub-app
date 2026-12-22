@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { useApp, useCarga, Error, Vacio, Kpi } from '../ui'
-import { fmtEur, fmtNum, mesLargo, q, horasEntre, costeFichaje, plusFestivo, cargarFestivos, nombreCompleto, TIPO_PAGO, inicioMes } from '../lib'
+import { useApp, useCarga, Error, Vacio, Kpi, Modal } from '../ui'
+import { fmtEur, fmtNum, mesLargo, q, horasEntre, costeFichaje, plusFestivo, cargarFestivos, nombreCompleto, TIPO_PAGO, inicioMes, fmtFecha, fmtHora, nocheDe, isoDate } from '../lib'
 import { leerPaginas, leerResumen, nominasPorPagina, separarPaginas, buscarTrabajador, normalizar } from '../pdfNominas'
 
 async function abrirPdf(path) {
@@ -29,7 +29,44 @@ function MisNominas() {
   )
 }
 
+// Sesión olvidada de un mes ya cerrado: guarda su fecha real y se paga en el próximo cierre
+function SesionAnterior({ trabajadores, onClose }) {
+  const ayer = new Date(); ayer.setMonth(ayer.getMonth() - 1)
+  const [v, setV] = useState({ trabajador_id: '', fecha: isoDate(ayer), entrada: '23:30', salida: '06:00', sesiones: 1, nota: '' })
+  const [err, setErr] = useState(null); const [aviso, setAviso] = useState(null)
+  const set = (k) => (e) => { setV({ ...v, [k]: e.target.value }); setAviso(null) }
+  const t = trabajadores.find((x) => x.id === Number(v.trabajador_id))
+  async function guardar() {
+    setErr(null)
+    try {
+      if (!t) throw new Error('Elige un trabajador')
+      const entrada = new Date(v.fecha + 'T' + v.entrada)
+      const salida = new Date(v.fecha + 'T' + v.salida); if (salida <= entrada) salida.setDate(salida.getDate() + 1)
+      if (!aviso) {
+        const desde = new Date(v.fecha + 'T10:00:00'), hasta = new Date(desde.getTime() + 864e5)
+        const ya = await q(supabase.from('fichajes').select('id, entrada, salida').eq('trabajador_id', t.id).gte('entrada', desde.toISOString()).lt('entrada', hasta.toISOString()))
+        if (ya.length) { setAviso(`Ojo: ${nombreCompleto(t)} ya tiene un fichaje esa noche (${ya.map((f) => fmtHora(f.entrada) + '–' + (f.salida ? fmtHora(f.salida) : '?')).join(', ')}). Si la añades igualmente, se pagará dos veces. Pulsa otra vez "Añadir" para confirmarlo.`); return }
+      }
+      await q(supabase.from('fichajes').insert({ trabajador_id: t.id, entrada: entrada.toISOString(), salida: salida.toISOString(), sesiones: Number(v.sesiones) || 1, nota: v.nota || null, manual: true, atrasado: true }))
+      onClose(true)
+    } catch (e) { setErr(e.message) }
+  }
+  return (
+    <Modal titulo="Añadir sesión de un mes anterior" onClose={() => onClose(false)}>
+      <p className="mut" style={{ marginTop: 0 }}>Para una sesión que no se fichó y no se pagó. Guarda su fecha real y se paga en el próximo cierre de nóminas. El mes cerrado no cambia.</p>
+      <label>Trabajador</label>
+      <select value={v.trabajador_id} onChange={set('trabajador_id')}><option value="">—</option>{trabajadores.map((x) => <option key={x.id} value={x.id}>{nombreCompleto(x)}</option>)}</select>
+      <div className="grid g3"><div><label>Noche</label><input type="date" value={v.fecha} onChange={set('fecha')} /></div><div><label>Entrada</label><input type="time" value={v.entrada} onChange={set('entrada')} /></div><div><label>Salida</label><input type="time" value={v.salida} onChange={set('salida')} /></div></div>
+      <div className="grid g2">{t?.tipo_pago === 'sesion' && <div><label>Sesiones</label><input type="number" step="0.5" value={v.sesiones} onChange={set('sesiones')} /></div>}<div><label>Motivo</label><input value={v.nota} placeholder="Se olvidó de fichar" onChange={set('nota')} /></div></div>
+      {aviso && <div className="error">{aviso}</div>}<Error msg={err} />
+      <div className="fila" style={{ marginTop: '1rem' }}><button className="btn" onClick={guardar}>Añadir</button></div>
+    </Modal>
+  )
+}
+
 function MesEnCurso() {
+  const { es } = useApp()
+  const [nueva, setNueva] = useState(false)
   const [mes, setMes] = useState(inicioMes().slice(0, 7))
   const [msg, setMsg] = useState(null); const [err, setErr] = useState(null)
   const { data, recargar } = useCarga(async () => {
@@ -44,10 +81,14 @@ function MesEnCurso() {
       const ses = fs.reduce((s, f) => s + Number(f.sesiones), 0)
       const imp = t.tipo_pago === 'mensual' ? Number(t.precio) : fs.reduce((s, f) => s + costeFichaje(f, t), 0)
       const plus = fs.reduce((s, f) => s + plusFestivo(f, t, fest), 0)
-      return { t, n: fs.length, horas, ses, imp: imp + plus, plus }
+      const atr = fs.filter((f) => f.atrasado).map((f) => ({ ...f, importe: costeFichaje(f, t) + plusFestivo(f, t, fest) }))
+      return { t, n: fs.length, horas, ses, imp: imp + plus, plus, atr }
     }).filter((r) => r.n > 0 || (r.t.tipo_pago === 'mensual' && r.t.precio > 0))
+    filas.trab = trab
     return filas
   }, [])
+  const atrasados = (data || []).flatMap((r) => r.atr.map((f) => ({ ...f, t: r.t })))
+  async function quitarAtrasado(f) { if (!confirm('¿Quitar esta sesión de mes anterior?')) return; setErr(null); try { await q(supabase.from('fichajes').delete().eq('id', f.id)); recargar() } catch (e) { setErr(e.message) } }
   const total = (data || []).reduce((s, r) => s + r.imp, 0)
   async function cerrar() {
     if (!confirm(`¿Cerrar las nóminas de ${mesLargo(mes + '-01')}? Los contadores de horas volverán a cero.`)) return
@@ -64,12 +105,19 @@ function MesEnCurso() {
       </div>
       {msg && <div className="okmsg">{msg}</div>}<Error msg={err} />
       <div className="card scroll">
-        <h3>Contador actual (desde el último cierre)</h3>
+        <div className="fila entre"><h3>Contador actual (desde el último cierre)</h3>{es.editaFichajes && <button className="btn sec peq" onClick={() => setNueva(true)}>+ Sesión de mes anterior</button>}</div>
         {data?.length === 0 ? <Vacio>Nadie ha fichado desde el último cierre.</Vacio> :
           <table className="tabla"><thead><tr><th>Trabajador</th><th>Zona</th><th>Tarifa</th><th className="n">Turnos</th><th className="n">Horas</th><th className="n">Sesiones</th><th className="n">Plus festivo</th><th className="n">Importe</th></tr></thead>
-            <tbody>{data?.map((r) => <tr key={r.t.id}><td>{nombreCompleto(r.t)}</td><td>{r.t.zona}</td><td>{fmtEur(r.t.precio)} <span className="mut">{TIPO_PAGO[r.t.tipo_pago]}</span></td><td className="n">{r.n}</td><td className="n">{fmtNum(r.horas, 2)}</td><td className="n">{r.t.tipo_pago === 'sesion' ? fmtNum(r.ses, 1) : ''}</td><td className="n">{r.plus ? fmtEur(r.plus) : ''}</td><td className="n">{fmtEur(r.imp)}</td></tr>)}
+            <tbody>{data?.map((r) => <tr key={r.t.id}><td>{nombreCompleto(r.t)}{r.atr.length > 0 && <div><span className="chip pendiente">{r.atr.length} de mes anterior</span></div>}</td><td>{r.t.zona}</td><td>{fmtEur(r.t.precio)} <span className="mut">{TIPO_PAGO[r.t.tipo_pago]}</span></td><td className="n">{r.n}</td><td className="n">{fmtNum(r.horas, 2)}</td><td className="n">{r.t.tipo_pago === 'sesion' ? fmtNum(r.ses, 1) : ''}</td><td className="n">{r.plus ? fmtEur(r.plus) : ''}</td><td className="n">{fmtEur(r.imp)}</td></tr>)}
               <tr className="tot"><td colSpan={7}>Total</td><td className="n">{fmtEur(total)}</td></tr></tbody></table>}
       </div>
+      {atrasados.length > 0 && <div className="card scroll">
+        <h3>Sesiones de meses anteriores que se pagan en este cierre</h3>
+        <table className="tabla"><thead><tr><th>Trabajador</th><th>Noche real</th><th>Horario</th><th>Motivo</th><th className="n">Importe</th>{es.editaFichajes && <th></th>}</tr></thead>
+          <tbody>{atrasados.map((f) => <tr key={f.id}><td>{nombreCompleto(f.t)}</td><td><span className="chip pendiente">{mesLargo(nocheDe(f.entrada).slice(0, 7) + '-01')}</span> {fmtFecha(nocheDe(f.entrada) + 'T12:00:00')}</td><td>{fmtHora(f.entrada)}–{fmtHora(f.salida)}</td><td className="mut">{f.nota}</td><td className="n">{fmtEur(f.importe)}</td>
+            {es.editaFichajes && <td><button className="btn sec peq" onClick={() => quitarAtrasado(f)}>Quitar</button></td>}</tr>)}</tbody></table>
+      </div>}
+      {nueva && <SesionAnterior trabajadores={data?.trab || []} onClose={(ok) => { setNueva(false); ok && recargar() }} />}
     </>
   )
 }
@@ -78,6 +126,7 @@ function Cerrados() {
   const [abierto, setAbierto] = useState(null)
   const { data: periodos } = useCarga(() => q(supabase.from('periodos_nomina').select('*, nomina_lineas(total)').order('mes', { ascending: false })), [])
   const { data: lineas, recargar } = useCarga(() => abierto ? q(supabase.from('nomina_lineas').select('*').eq('periodo_id', abierto).order('nombre')) : Promise.resolve(null), [abierto])
+  const { data: atr } = useCarga(() => abierto ? q(supabase.from('fichajes').select('trabajador_id, entrada').eq('periodo_id', abierto).eq('atrasado', true)) : Promise.resolve([]), [abierto])
   async function extras(l, v) { await q(supabase.from('nomina_lineas').update({ extras: Number(v) || 0 }).eq('id', l.id)); recargar() }
   return (
     <div className="card scroll">
@@ -88,7 +137,7 @@ function Cerrados() {
           <div className="fila entre" style={{ padding: '.5rem 0', borderBottom: '1px solid var(--linea)', cursor: 'pointer' }} onClick={() => setAbierto(abierto === p.id ? null : p.id)}>
             <strong>{mesLargo(p.mes)}</strong><span>{fmtEur(p.nomina_lineas.reduce((s, l) => s + Number(l.total), 0))} · {p.nomina_lineas.length} personas {abierto === p.id ? '▲' : '▼'}</span></div>
           {abierto === p.id && lineas && <table className="tabla"><thead><tr><th>Nombre</th><th className="n">Horas</th><th className="n">Sesiones</th><th className="n">Importe</th><th className="n">Plus festivo</th><th className="n">Extras / ajustes</th><th className="n">Total</th></tr></thead>
-            <tbody>{lineas.map((l) => <tr key={l.id}><td>{l.nombre}</td><td className="n">{fmtNum(l.horas, 2)}</td><td className="n">{fmtNum(l.sesiones, 1)}</td><td className="n">{fmtEur(l.importe)}</td><td className="n">{Number(l.plus_festivo) ? fmtEur(l.plus_festivo) : ''}</td>
+            <tbody>{lineas.map((l) => <tr key={l.id}><td>{l.nombre}{(atr || []).filter((f) => f.trabajador_id === l.trabajador_id).map((f, i) => <div key={i}><span className="chip pendiente">incluye {fmtFecha(nocheDe(f.entrada) + 'T12:00:00')} (mes anterior)</span></div>)}</td><td className="n">{fmtNum(l.horas, 2)}</td><td className="n">{fmtNum(l.sesiones, 1)}</td><td className="n">{fmtEur(l.importe)}</td><td className="n">{Number(l.plus_festivo) ? fmtEur(l.plus_festivo) : ''}</td>
               <td className="n"><input type="number" step="0.01" defaultValue={l.extras} onBlur={(e) => Number(e.target.value) !== Number(l.extras) && extras(l, e.target.value)} style={{ width: 100, textAlign: 'right' }} /></td><td className="n">{fmtEur(l.total)}</td></tr>)}</tbody></table>}
         </div>))}
     </div>

@@ -26,7 +26,7 @@ function MisFichajes() {
         <h3>Mis fichajes del periodo</h3>
         {data?.length === 0 ? <Vacio>Aún no has fichado este mes.</Vacio> :
           <table className="tabla"><thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th className="n">Horas</th></tr></thead>
-            <tbody>{data?.map((f) => <tr key={f.id}><td>{fmtFecha(f.entrada)}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td><td className="n">{fmtNum(horasEntre(f.entrada, f.salida), 2)}</td></tr>)}</tbody></table>}
+            <tbody>{data?.map((f) => <tr key={f.id}><td>{fmtFecha(f.entrada)}{f.atrasado && <div><span className="chip pendiente">de un mes anterior: se paga en este cierre</span></div>}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td><td className="n">{fmtNum(horasEntre(f.entrada, f.salida), 2)}</td></tr>)}</tbody></table>}
       </div>
     </>
   )
@@ -88,7 +88,7 @@ function TodosFichajes() {
   const dentro = (data || []).filter((f) => !f.salida)
   const resto = (data || []).filter((f) => f.salida)
   const fila = (f) => { const t = tmap[f.trabajador_id]; return (
-    <tr key={f.id}><td>{nombreCompleto(t)}<div className="mut">{t?.zona}{t?.empresa ? ' · ' + t.empresa : ''}</div></td><td>{fmtFecha(f.entrada)}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td>
+    <tr key={f.id}><td>{nombreCompleto(t)}<div className="mut">{t?.zona}{t?.empresa ? ' · ' + t.empresa : ''}</div></td><td>{fmtFecha(f.entrada)}{f.atrasado && <div><span className="chip pendiente">mes anterior</span></div>}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td>
       <td className="n">{fmtNum(horasEntre(f.entrada, f.salida || new Date()), 2)}</td>{es.admin && <td className="n">{fmtEur(costeFichaje({ ...f, salida: f.salida || new Date() }, t))}{plusFestivo(f, t, fest) ? <div><span className="chip entregado">+{fmtEur(plusFestivo(f, t, fest))} plus</span></div> : null}</td>}
       {es.editaFichajes && <td><button className="btn sec peq" onClick={() => setEdit(f)} disabled={!!f.periodo_id} title={f.periodo_id ? 'Mes ya cerrado' : ''}>Editar</button></td>}</tr>) }
   return (
