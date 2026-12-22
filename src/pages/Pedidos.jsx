@@ -6,8 +6,8 @@ import { fmtFecha, fmtHora, q, ZONAS_PEDIDO, nombreCompleto } from '../lib'
 const ESTADOS = ['pendiente', 'preparando', 'entregado', 'cancelado']
 
 const BEBIDAS = ['Licores', 'Cerveza', 'Refrescos y agua']
-const unidadesDe = (cat) => (BEBIDAS.includes(cat) ? ['cajas', 'botellas'] : ['uds'])
-const unidadInicial = (cat) => (cat === 'Licores' ? 'botellas' : unidadesDe(cat)[0])
+export const unidadesDe = (cat) => (BEBIDAS.includes(cat) ? ['cajas', 'botellas'] : ['uds'])
+export const unidadInicial = (cat) => (cat === 'Licores' ? 'botellas' : unidadesDe(cat)[0])
 export const fmtCant = (i) => `${Number(i.cantidad)} ${i.unidad || '×'}`
 
 function NuevoPedido({ onClose }) {

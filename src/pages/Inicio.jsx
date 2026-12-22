@@ -27,6 +27,14 @@ export default function Inicio() {
         extra.pax = cl.reduce((s, c) => s + (c.pax || 0), 0)
         extra.noches = cl.length
       }
+      // Cosas pendientes para dirección (si una tabla aún no existe, cuenta 0)
+      const cuenta = async (x) => { const { data: d } = await x; return d?.length || 0 }
+      extra.pend = {
+        recuentos: es.admin ? await cuenta(supabase.from('recuentos').select('id').eq('estado', 'enviado')) : 0,
+        ausencias: es.editaFichajes ? await cuenta(supabase.from('ausencias').select('id').eq('tipo', 'ausencia').eq('estado', 'pendiente')) : 0,
+        cambios: es.editaFichajes ? await cuenta(supabase.from('cambios_turno').select('id').eq('estado', 'direccion')) : 0,
+        salidas: es.admin ? await cuenta(supabase.rpc('salidas_pendientes')) : 0,
+      }
     }
     return { turnos, anuncios, eventos, extra }
   }, [me.id])
@@ -42,6 +50,14 @@ export default function Inicio() {
           {es.admin && <Kpi label="Pax del mes" value={data.extra.pax.toLocaleString('es-ES')} />}
         </div>
       )}
+      {data?.extra?.pend && Object.values(data.extra.pend).some(Boolean) && <div className="card" style={{ borderLeft: '5px solid #EC6B24' }}>
+        <h3 style={{ marginTop: 0 }}>Te toca revisar</h3>
+        <div className="fila" style={{ flexWrap: 'wrap' }}>
+          {data.extra.pend.recuentos > 0 && <Link className="btn sec peq" to="/recuento">📦 {data.extra.pend.recuentos} recuento{data.extra.pend.recuentos > 1 ? 's' : ''} de stock</Link>}
+          {data.extra.pend.ausencias > 0 && <Link className="btn sec peq" to="/ausencias">🙋 {data.extra.pend.ausencias} ausencia{data.extra.pend.ausencias > 1 ? 's' : ''} por aprobar</Link>}
+          {data.extra.pend.cambios > 0 && <Link className="btn sec peq" to="/horarios">🔁 {data.extra.pend.cambios} cambio{data.extra.pend.cambios > 1 ? 's' : ''} de turno</Link>}
+          {data.extra.pend.salidas > 0 && <Link className="btn sec peq" to="/fichaje">🚪 {data.extra.pend.salidas} salida{data.extra.pend.salidas > 1 ? 's' : ''} sin fichar</Link>}
+        </div></div>}
       <div className="grid g2">
         <div>
           <FicharBoton />

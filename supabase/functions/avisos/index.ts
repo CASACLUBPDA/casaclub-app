@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 
 // Avisos de Casa Club (todo gratis):
 //  - revisar: lo llama pg_cron cada 5 min; avisa a dirección por Telegram y email si alguien no ha fichado a su hora
+//    o si se ha dejado la salida sin fichar (y le recuerda al trabajador por email)
 //  - equipo: dirección/encargados avisan por email a todo el personal (horarios o programación publicados)
 //  - telegram-buscar: busca los chats que han escrito al bot para darlos de alta
 //  - probar: envía un mensaje de prueba
@@ -55,9 +56,26 @@ Deno.serve(async (req) => {
     if (accion === 'revisar') {
       if (req.headers.get('x-cron-token') !== aj.cron_token) return json({ error: 'No autorizado' }, 401)
       if (!aj.alertas_activas) return json({ ok: true, desactivado: true })
+      // Salidas sin fichar: avisa a dirección y recuerda al trabajador (una sola vez por fichaje)
+      let salidas = 0
+      const { data: sal } = await admin.rpc('salidas_pendientes')
+      const nuevas = (sal || []).filter((x: any) => !x.avisado)
+      if (nuevas.length) {
+        const h = (t: string) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })
+        const ls = nuevas.map((x: any) => `• <b>${esc(x.trabajador)}</b>, entró a las ${h(x.entrada)} y sigue sin fichar la salida`)
+        await telegram(aj.telegram_token, aj.telegram_chats, `🚪 <b>Salida sin fichar</b>:\n${ls.join('\n')}`)
+        try { await email(aj.brevo_key, aj.email_from, aj.emails_alerta || [], `🚪 ${nuevas.length === 1 ? nuevas[0].trabajador + ' no ha fichado la salida' : nuevas.length + ' salidas sin fichar'}`, plantilla('Salidas sin fichar', `<p>${ls.join('<br>')}</p>`)) } catch (_) { /* sigue */ }
+        const { data: mails } = await admin.from('trabajadores').select('id, email').in('id', nuevas.map((x: any) => x.trabajador_id))
+        for (const m of mails || []) {
+          if (!m.email) continue
+          try { await email(aj.brevo_key, aj.email_from, [m.email], 'Te has olvidado de fichar la salida', plantilla('¿Has fichado la salida?', '<p>Tu fichaje de esta noche sigue abierto. Entra en la app y ficha la salida, o avisa a dirección de la hora a la que saliste.</p>')) } catch (_) { /* sigue */ }
+        }
+        await admin.from('avisos_salida').insert(nuevas.map((x: any) => ({ fichaje_id: x.fichaje_id })))
+        salidas = nuevas.length
+      }
       const { data: tarde, error } = await admin.rpc('retrasos_pendientes', { p_margen: aj.minutos_margen })
       if (error) throw error
-      if (!tarde?.length) return json({ ok: true, avisos: 0 })
+      if (!tarde?.length) return json({ ok: true, avisos: 0, salidas })
       const hora = (t: string) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })
       const lineas = tarde.map((t: any) => `• <b>${esc(t.trabajador)}</b> (${esc(t.zona || 'sin zona')}), entraba a las ${hora(t.inicio)}`)
       const texto = `⏰ <b>Sin fichar</b> (más de ${aj.minutos_margen} min tarde):\n${lineas.join('\n')}`
@@ -71,7 +89,20 @@ Deno.serve(async (req) => {
     const token = (req.headers.get('Authorization') || '').replace('Bearer ', '')
     const { data: u } = await admin.auth.getUser(token)
     if (!u?.user) return json({ error: 'No autenticado' }, 401)
-    const { data: yo } = await admin.from('trabajadores').select('id, rol, nombre').eq('user_id', u.user.id).eq('activo', true).maybeSingle()
+    const { data: yo } = await admin.from('trabajadores').select('id, rol, nombre, hace_recuento').eq('user_id', u.user.id).eq('activo', true).maybeSingle()
+
+    // El office avisa a Marina (encargada de pedidos) de que tiene un recuento nuevo
+    if (accion === 'recuento') {
+      if (!yo || !(yo.hace_recuento || yo.rol === 'directora')) return json({ error: 'No tienes permiso' }, 403)
+      const { data: r } = await admin.from('recuentos').select('id, nombre, estado, nota').eq('id', body.id).maybeSingle()
+      if (!r || r.estado !== 'enviado') return json({ ok: true, enviados: 0 })
+      const txt = `📦 <b>Recuento de stock</b> de ${esc(r.nombre || 'office')} listo para preparar pedidos.${r.nota ? '\n📝 ' + esc(r.nota) : ''}`
+      await telegram(aj.telegram_token, aj.telegram_chats, txt)
+      const { data: marina } = await admin.from('trabajadores').select('email').eq('id', 1).maybeSingle()
+      try { if (marina?.email) await email(aj.brevo_key, aj.email_from, [marina.email], 'Nuevo recuento de stock', plantilla('Nuevo recuento de stock', `<p>${esc(r.nombre || 'El office')} ha enviado un recuento para preparar los pedidos.</p>${r.nota ? '<p>📝 ' + esc(r.nota) + '</p>' : ''}`)) } catch (_) { /* Telegram ya ha avisado */ }
+      return json({ ok: true })
+    }
+
     if (!yo || !['directora', 'encargado'].includes(yo.rol)) return json({ error: 'No tienes permiso' }, 403)
 
     if (accion === 'equipo') {

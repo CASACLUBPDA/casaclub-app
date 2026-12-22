@@ -10,6 +10,23 @@ async function llamar(body) {
   return data
 }
 
+// Margen para avisar de una salida sin fichar
+function MargenSalida() {
+  const { data, recargar } = useCarga(() => q(supabase.rpc('margen_salida')), [])
+  const [v, setV] = useState(null); const [ok, setOk] = useState(false)
+  async function guardar() { await q(supabase.rpc('margen_salida_guardar', { p_min: Number(v ?? data) || 60 })); setOk(true); recargar() }
+  return (
+    <div className="card">
+      <h2 style={{ marginTop: 0 }}>🚪 Salida sin fichar</h2>
+      <p className="mut">Si alguien sigue "dentro" pasado este tiempo desde el final de su turno (o, si su turno es hasta fin de sesión, desde el cierre de la fiesta; si no hay, desde las 07:00), os avisa y le recuerda a la persona que fiche la salida. En la app sale marcado en rojo en Fichaje.</p>
+      <div className="fila" style={{ alignItems: 'end' }}>
+        <div><label>Avisar a los (minutos)</label><input type="number" min="0" step="15" value={v ?? data ?? 60} onChange={(e) => { setV(e.target.value); setOk(false) }} style={{ width: 120 }} /></div>
+        <button className="btn sec peq" onClick={guardar}>Guardar</button>{ok && <span className="chip entregado">Guardado</span>}
+      </div>
+    </div>
+  )
+}
+
 // Botón para avisar por email a todo el equipo (en Horarios y Programación)
 export function AvisarEquipo({ tipo }) {
   const { es } = useApp()
@@ -72,6 +89,7 @@ export default function Avisos() {
           <button className="btn peq" onClick={probar}>Enviar prueba</button>
         </div>
       </div>
+      <MargenSalida />
 
       <div className="card">
         <h2>📱 Telegram {est.telegram ? <span className="chip entregado">conectado</span> : <span className="chip pendiente">sin conectar</span>}</h2>

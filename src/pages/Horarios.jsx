@@ -17,6 +17,8 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
   const [filtro, setFiltro] = useState('')
   const [err, setErr] = useState(null)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
+  const { data: aus } = useCarga(() => q(supabase.from('ausencias').select('trabajador_id, tipo, estado, desde, hasta').lte('desde', v.fecha)), [v.fecha])
+  const ausente = (id) => (aus || []).find((a) => a.trabajador_id === id && (!a.hasta || a.hasta >= v.fecha) && (a.tipo !== 'ausencia' || a.estado === 'aprobada'))
   const lista = trabajadores.filter((t) => (nombreCompleto(t) + ' ' + (t.zona || '')).toLowerCase().includes(filtro.toLowerCase()))
   async function guardar() {
     try {
@@ -48,12 +50,90 @@ function TurnoForm({ turno, trabajadores, eventos, onClose }) {
       <div style={{ maxHeight: 220, overflow: 'auto', border: '1.5px solid var(--linea)', borderRadius: 10, marginTop: '.4rem', background: '#fff' }}>
         {lista.map((t) => <label key={t.id} className="fila" style={{ margin: 0, padding: '.35rem .6rem', color: 'var(--tinta)', fontWeight: 500 }}>
           <input type={turno.id ? 'radio' : 'checkbox'} style={{ width: 'auto' }} checked={sel.includes(t.id)} onChange={(e) => setSel(turno.id ? [t.id] : e.target.checked ? [...sel, t.id] : sel.filter((x) => x !== t.id))} />
-          {nombreCompleto(t)} <span className="mut">· {etiquetaPosicion(posicionDe(t), t) || t.puesto || t.zona}{t.empresa ? ' · ' + t.empresa : ''}</span></label>)}
+          {nombreCompleto(t)} <span className="mut">· {etiquetaPosicion(posicionDe(t), t) || t.puesto || t.zona}{t.empresa ? ' · ' + t.empresa : ''}</span>{ausente(t.id) && <span className="chip cancelado" style={{ marginLeft: 'auto' }}>{ausente(t.id).tipo === 'ausencia' ? 'Ausencia aprobada' : 'De baja'}</span>}</label>)}
       </div>
       <label>Nota</label><input value={v.nota} onChange={set('nota')} />
+      {!turno.id && <p className="mut" style={{ fontSize: '.85rem' }}>Los turnos nuevos se guardan en borrador hasta que pulses «Publicar semana».</p>}
+      {turno.id && turno.publicado && <p className="mut" style={{ fontSize: '.85rem' }}>Este turno ya está publicado: si cambias el día o la hora, se le pedirá otra vez que lo confirme.</p>}
       <Error msg={err} />
       <div className="fila" style={{ marginTop: '1rem' }}><button className="btn" onClick={guardar}>Guardar</button>{turno.id && <button className="btn rojo" onClick={borrar}>Borrar</button>}</div>
     </Modal>
+  )
+}
+
+// Estado de confirmación del turno (✓ puede, ✗ no puede, … sin responder)
+export function Confirma({ h }) {
+  if (!h.publicado) return null
+  if (h.confirmacion === 'si') return <span className="hz-conf si" title={'Confirmado' + (h.confirmacion_nota ? ': ' + h.confirmacion_nota : '')}>✓</span>
+  if (h.confirmacion === 'no') return <span className="hz-conf no" title={'No puede' + (h.confirmacion_nota ? ': ' + h.confirmacion_nota : '')}>✗</span>
+  return <span className="hz-conf" title="Sin responder">…</span>
+}
+
+function ConfirmarTurno({ h, onClose }) {
+  const [nota, setNota] = useState(h.confirmacion_nota || ''); const [err, setErr] = useState(null)
+  async function responder(puede) { try { await q(supabase.rpc('confirmar_turno', { p_id: h.id, p_puede: puede, p_nota: nota })); onClose(true) } catch (e) { setErr(e.message) } }
+  return (
+    <Modal titulo="¿Puedes hacer este turno?" onClose={() => onClose(false)}>
+      <p style={{ marginTop: 0 }}><strong>{cap(fmtFecha(h.fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}</strong> · {horaTurno(h)} · {h.posicion || h.zona}</p>
+      <label>Comentario (opcional)</label><input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ej.: llegaré 15 min tarde" />
+      <Error msg={err} />
+      <div className="fila" style={{ marginTop: '1rem' }}><button className="btn verde" onClick={() => responder(true)}>✓ Puedo</button><button className="btn rojo" onClick={() => responder(false)}>✗ No puedo</button></div>
+    </Modal>
+  )
+}
+
+function ProponerCambio({ h, equipo, onClose }) {
+  const { me } = useApp()
+  const [comp, setComp] = useState(''); const [suyo, setSuyo] = useState(''); const [nota, setNota] = useState(''); const [err, setErr] = useState(null)
+  const { data: turnosComp } = useCarga(() => comp ? q(supabase.from('horarios').select('*').eq('trabajador_id', comp).eq('publicado', true).gte('fecha', hoyISO()).order('fecha')) : Promise.resolve([]), [comp])
+  async function enviar() {
+    try {
+      if (!comp) throw new Error('Elige con quién quieres cambiar')
+      await q(supabase.rpc('cambio_proponer', { p_horario: h.id, p_companero: Number(comp), p_horario_companero: suyo ? Number(suyo) : null, p_nota: nota }))
+      onClose(true)
+    } catch (e) { setErr(e.message) }
+  }
+  return (
+    <Modal titulo="Proponer un cambio de turno" onClose={() => onClose(false)}>
+      <p style={{ marginTop: 0 }}>Tu turno: <strong>{cap(fmtFecha(h.fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}</strong> · {horaTurno(h)}</p>
+      <label>Compañero/a</label>
+      <select value={comp} onChange={(e) => { setComp(e.target.value); setSuyo('') }}><option value="">—</option>{equipo.filter((t) => t.id !== me.id && t.rol !== 'externo').map((t) => <option key={t.id} value={t.id}>{nombreCompleto(t)}</option>)}</select>
+      {comp && <><label>¿Te quedas con un turno suyo a cambio?</label>
+        <select value={suyo} onChange={(e) => setSuyo(e.target.value)}><option value="">No, solo me cubre</option>{(turnosComp || []).map((x) => <option key={x.id} value={x.id}>{cap(fmtFecha(x.fecha))} · {horaTurno(x)} · {x.posicion || x.zona}</option>)}</select></>}
+      <label>Mensaje (opcional)</label><input value={nota} onChange={(e) => setNota(e.target.value)} />
+      <p className="mut" style={{ fontSize: '.85rem' }}>Primero lo acepta tu compañero/a y después dirección. El horario solo cambia cuando dirección lo aprueba.</p>
+      <Error msg={err} />
+      <button className="btn" onClick={enviar}>Enviar propuesta</button>
+    </Modal>
+  )
+}
+
+const ESTADO_CAMBIO = { companero: 'Espera al compañero/a', direccion: 'Espera a dirección', aprobado: 'Aprobado', rechazado: 'Rechazado', cancelado: 'Cancelado' }
+function Cambios({ tm, onCambio }) {
+  const { me, es } = useApp()
+  const [err, setErr] = useState(null)
+  const { data, recargar } = useCarga(() => q(supabase.from('cambios_turno').select('*, h:horario_id(fecha, hora_inicio, hora_fin, zona, posicion), hc:horario_companero_id(fecha, hora_inicio, hora_fin, zona, posicion)').in('estado', ['companero', 'direccion']).order('created_at')), [])
+  const lista = (data || []).filter((c) => c.solicitante_id === me.id || c.companero_id === me.id || es.gestor)
+  if (!lista.length) return null
+  async function responder(c, acepta) {
+    setErr(null)
+    const nota = !acepta && c.solicitante_id !== me.id ? prompt('Motivo (opcional)') : null
+    try { await q(supabase.rpc('cambio_responder', { p_id: c.id, p_acepta: acepta, p_nota: nota })); recargar(); onCambio() } catch (e) { setErr(e.message) }
+  }
+  const t = (h) => h ? `${cap(fmtFecha(h.fecha))} ${horaTurno(h)}` : ''
+  return (
+    <div className="card hz-cambios">
+      <h3>🔁 Cambios de turno pendientes</h3>
+      {lista.map((c) => <div key={c.id} className="fila entre" style={{ padding: '.5rem 0', borderTop: '1px solid var(--linea)', flexWrap: 'wrap', gap: '.5rem' }}>
+        <div><strong>{nombreCompleto(tm[c.solicitante_id])}</strong> {c.hc ? 'cambia' : 'pide que le cubra'} su turno del <strong>{t(c.h)}</strong> {c.hc ? <>por el del <strong>{t(c.hc)}</strong> de</> : 'a'} <strong>{nombreCompleto(tm[c.companero_id])}</strong>
+          {c.nota && <div className="mut">“{c.nota}”</div>}<div><span className="chip pendiente">{ESTADO_CAMBIO[c.estado]}</span></div></div>
+        <div className="fila">
+          {c.estado === 'companero' && c.companero_id === me.id && <><button className="btn peq verde" onClick={() => responder(c, true)}>Aceptar</button><button className="btn sec peq" onClick={() => responder(c, false)}>No puedo</button></>}
+          {c.estado === 'direccion' && es.editaFichajes && <><button className="btn peq verde" onClick={() => responder(c, true)}>Aprobar</button><button className="btn sec peq" onClick={() => responder(c, false)}>Rechazar</button></>}
+          {c.solicitante_id === me.id && <button className="btn sec peq" onClick={() => responder(c, false)}>Cancelar</button>}
+        </div></div>)}
+      <Error msg={err} />
+    </div>
   )
 }
 
@@ -69,7 +149,7 @@ function TablaSemana({ dias, data, tm, me, hoy, onEdit }) {
           <tr key={id} className={id === me.id ? 'yo' : ''}>
             <td style={{ borderLeft: `4px solid ${colorZona(z)}` }}><strong>{nombreCompleto(t) || '—'}</strong><div className="mut">{z}</div></td>
             {dias.map((d) => { const hs = data.filter((h) => h.fecha === d && h.trabajador_id === id)
-              return <td key={d} className={d === hoy ? 'hoy' : ''}>{hs.map((h) => <div key={h.id} className="hz-celda" style={{ '--zc': colorZona(h.zona), cursor: onEdit ? 'pointer' : 'default' }} onClick={() => onEdit && onEdit(h)}><b>{horaTurno(h, true)}</b><span>{h.posicion || h.zona}</span></div>)}</td> })}
+              return <td key={d} className={d === hoy ? 'hoy' : ''}>{hs.map((h) => <div key={h.id} className={'hz-celda' + (h.publicado ? '' : ' borrador')} style={{ '--zc': colorZona(h.zona), cursor: onEdit ? 'pointer' : 'default' }} onClick={() => onEdit && onEdit(h)}><b>{horaTurno(h, true)} <Confirma h={h} /></b><span>{h.posicion || h.zona}</span></div>)}</td> })}
           </tr>))}</tbody>
       </table>
     </div>)
@@ -81,6 +161,7 @@ export default function Horarios() {
   const [edit, setEdit] = useState(null)
   const [msg, setMsg] = useState(null)
   const [vista, setVista] = useState('tarjetas')
+  const [confirmar, setConfirmar] = useState(null); const [cambio, setCambio] = useState(null)
   const domingo = sumarDias(lunes, 6)
   const { data: trab } = useCarga(() => es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')) : q(supabase.rpc('equipo')), [])
   const { data: eventos } = useCarga(() => q(supabase.from('eventos').select('*').gte('fecha', sumarDias(lunes, -7)).order('fecha')), [lunes])
@@ -91,12 +172,18 @@ export default function Horarios() {
   const tm = Object.fromEntries((trab || []).map((t) => [t.id, t]))
   const dias = [...Array(7)].map((_, i) => sumarDias(lunes, i))
 
+  const borradores = (data || []).filter((h) => !h.publicado).length
+  async function publicar() {
+    if (!confirm(`¿Publicar ${borradores} turnos de esta semana? A partir de ahora los verá el equipo.`)) return
+    const n = await q(supabase.rpc('publicar_horarios', { p_desde: lunes, p_hasta: domingo }))
+    setMsg(`${n} turnos publicados. Si quieres, avisa al equipo por email con «Avisar al equipo».`); recargar()
+  }
   async function copiarSemana() {
     const prev = await q(supabase.from('horarios').select('*').gte('fecha', sumarDias(lunes, -7)).lte('fecha', sumarDias(lunes, -1)))
     if (!prev.length) return setMsg('La semana anterior no tiene turnos.')
     if (!confirm(`Copiar ${prev.length} turnos de la semana anterior a esta?`)) return
-    await q(supabase.from('horarios').insert(prev.map(({ id, evento_id, ...t }) => ({ ...t, fecha: sumarDias(t.fecha, 7) }))))
-    setMsg(`${prev.length} turnos copiados.`); recargar()
+    await q(supabase.from('horarios').insert(prev.map(({ id, evento_id, publicado, publicado_en, confirmacion, confirmacion_nota, confirmacion_en, ...t }) => ({ ...t, fecha: sumarDias(t.fecha, 7) }))))
+    setMsg(`${prev.length} turnos copiados en borrador. Cuando estén listos, pulsa «Publicar semana».`); recargar()
   }
 
   const hoy = hoyISO()
@@ -108,7 +195,7 @@ export default function Horarios() {
   return (
     <>
       <div className="fila entre"><h1>Horarios</h1>
-        {es.gestor && <div className="fila"><AvisarEquipo tipo="horarios" /><button className="btn sec peq" onClick={copiarSemana}>Copiar semana anterior</button><button className="btn peq" onClick={() => setEdit({ fecha: lunes })}>+ Turnos</button></div>}</div>
+        {es.gestor && <div className="fila">{borradores > 0 && <button className="btn peq verde" onClick={publicar}>Publicar semana ({borradores} en borrador)</button>}<AvisarEquipo tipo="horarios" /><button className="btn sec peq" onClick={copiarSemana}>Copiar semana anterior</button><button className="btn peq" onClick={() => setEdit({ fecha: lunes })}>+ Turnos</button></div>}</div>
 
       {proximo && (
         <div className="hz-hero">
@@ -116,7 +203,14 @@ export default function Horarios() {
           <div className="hz-hero-d">{cap(fmtFecha(proximo.fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
           <div className="hz-hero-h">{hm(proximo.hora_inicio)} – {proximo.hora_fin ? hm(proximo.hora_fin) : 'fin de sesión'}</div>
           <div className="hz-hero-z">📍 {proximo.zona || 'Sin zona'}</div>
+          <div className="fila" style={{ marginTop: '.7rem', position: 'relative', flexWrap: 'wrap' }}>
+            {proximo.confirmacion === 'si' ? <span className="chip entregado">✓ Confirmado</span> : proximo.confirmacion === 'no' ? <span className="chip cancelado">✗ Has dicho que no puedes</span> : null}
+            <button className="btn peq" onClick={() => setConfirmar(proximo)}>{proximo.confirmacion ? 'Cambiar respuesta' : '¿Puedes? Confirma'}</button>
+            <button className="btn sec peq" style={{ background: 'transparent', color: '#fff', borderColor: '#fff6' }} onClick={() => setCambio(proximo)}>🔁 Proponer cambio</button>
+          </div>
         </div>)}
+      <Cambios tm={tm} onCambio={recargar} />
+      {es.gestor && borradores > 0 && <div className="aviso-borrador">📝 Hay {borradores} turnos en <strong>borrador</strong> esta semana: el equipo aún no los ve.</div>}
 
       <div className="hz-semana">
         <button className="hz-flecha" onClick={() => setLunes(sumarDias(lunes, -7))} aria-label="Semana anterior">‹</button>
@@ -167,16 +261,18 @@ export default function Horarios() {
                   {[...hs].sort((a, b) => ordenPos(a) - ordenPos(b)).map((h) => {
                     const t = tm[h.trabajador_id]; const yo = h.trabajador_id === me.id
                     return (
-                      <div key={h.id} className={'hz-per' + (yo ? ' yo' : '')} style={{ cursor: es.gestor ? 'pointer' : 'default' }} onClick={() => es.gestor && setEdit(h)}>
+                      <div key={h.id} className={'hz-per' + (yo ? ' yo' : '') + (h.publicado ? '' : ' borrador')} style={{ cursor: es.gestor || yo ? 'pointer' : 'default' }} onClick={() => es.gestor ? setEdit(h) : yo && setConfirmar(h)}>
                         <span className="hz-av">{iniciales(t)}</span>
                         <span className="hz-nom">{nombreCompleto(t) || '—'}{yo && <em> · tú</em>}{(h.posicion || posicionDe(t)) && <small className="hz-pos">{etiquetaPosicion(h.posicion || posicionDe(t), t)}</small>}</span>
-                        <span className="hz-hora">{horaTurno(h)}</span>
+                        <span className="hz-hora">{horaTurno(h)}</span>{(es.gestor || yo) && <Confirma h={h} />}{!h.publicado && <small className="chip">borrador</small>}
                       </div>)
                   })}
                 </div>))}
             </div>)
         })}
       </div>}
+      {confirmar && <ConfirmarTurno h={confirmar} onClose={(ok) => { setConfirmar(null); ok && recargar() }} />}
+      {cambio && <ProponerCambio h={cambio} equipo={trab || []} onClose={(ok) => { setCambio(null); ok && setMsg('Propuesta enviada. Te avisamos aquí cuando respondan.') }} />}
       {edit && <TurnoForm turno={edit} trabajadores={trab || []} eventos={eventos || []} onClose={(ok) => { setEdit(null); ok && recargar() }} />}
     </>
   )

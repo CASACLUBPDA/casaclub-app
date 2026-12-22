@@ -9,9 +9,12 @@ export default function FicharBoton({ onCambio }) {
   const [ahora, setAhora] = useState(new Date())
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [olvido, setOlvido] = useState(false)
   async function cargar() {
     const { data } = await supabase.from('fichajes').select('*').eq('trabajador_id', me.id).is('salida', null).order('entrada', { ascending: false }).limit(1)
     setAbierto(data?.[0] || null)
+    const { data: sp } = data?.[0] ? await supabase.rpc('salidas_pendientes') : { data: [] }
+    setOlvido(!!(sp || []).find((x) => x.fichaje_id === data?.[0]?.id))
   }
   useEffect(() => { cargar(); const t = setInterval(() => setAhora(new Date()), 1000); return () => clearInterval(t) // eslint-disable-next-line
   }, [])
@@ -30,6 +33,7 @@ export default function FicharBoton({ onCambio }) {
       <button className={'btn grande ' + (abierto ? 'rojo' : 'verde')} onClick={fichar} disabled={busy}>
         {abierto ? 'Fichar SALIDA' : 'Fichar ENTRADA'}
       </button>
+      {abierto && olvido && <div className="error" style={{ marginTop: '.8rem' }}>⚠️ Parece que te olvidaste de fichar la salida. Fíchala ahora y, si saliste antes, avisa a dirección de la hora real para que la corrijan.</div>}
       {err && <div className="error">{err}</div>}
     </div>
   )

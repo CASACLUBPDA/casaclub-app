@@ -47,7 +47,8 @@ function SesionAnterior({ trabajadores, onClose }) {
         const ya = await q(supabase.from('fichajes').select('id, entrada, salida').eq('trabajador_id', t.id).gte('entrada', desde.toISOString()).lt('entrada', hasta.toISOString()))
         if (ya.length) { setAviso(`Ojo: ${nombreCompleto(t)} ya tiene un fichaje esa noche (${ya.map((f) => fmtHora(f.entrada) + '–' + (f.salida ? fmtHora(f.salida) : '?')).join(', ')}). Si la añades igualmente, se pagará dos veces. Pulsa otra vez "Añadir" para confirmarlo.`); return }
       }
-      await q(supabase.from('fichajes').insert({ trabajador_id: t.id, entrada: entrada.toISOString(), salida: salida.toISOString(), sesiones: Number(v.sesiones) || 1, nota: v.nota || null, manual: true, atrasado: true }))
+      if (!v.nota.trim()) throw new Error('Escribe el motivo (queda en el historial)')
+      await q(supabase.rpc('fichaje_guardar', { p_id: null, p_datos: { trabajador_id: t.id, entrada: entrada.toISOString(), salida: salida.toISOString(), sesiones: Number(v.sesiones) || 1, nota: v.nota, atrasado: true }, p_motivo: 'Sesión de mes anterior: ' + v.nota }))
       onClose(true)
     } catch (e) { setErr(e.message) }
   }
@@ -88,7 +89,7 @@ function MesEnCurso() {
     return filas
   }, [])
   const atrasados = (data || []).flatMap((r) => r.atr.map((f) => ({ ...f, t: r.t })))
-  async function quitarAtrasado(f) { if (!confirm('¿Quitar esta sesión de mes anterior?')) return; setErr(null); try { await q(supabase.from('fichajes').delete().eq('id', f.id)); recargar() } catch (e) { setErr(e.message) } }
+  async function quitarAtrasado(f) { if (!confirm('¿Quitar esta sesión de mes anterior?')) return; setErr(null); try { await q(supabase.rpc('fichaje_guardar', { p_id: f.id, p_datos: {}, p_motivo: 'Quitada la sesión de mes anterior', p_borrar: true })); recargar() } catch (e) { setErr(e.message) } }
   const total = (data || []).reduce((s, r) => s + r.imp, 0)
   async function cerrar() {
     if (!confirm(`¿Cerrar las nóminas de ${mesLargo(mes + '-01')}? Los contadores de horas volverán a cero.`)) return

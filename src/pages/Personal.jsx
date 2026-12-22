@@ -52,6 +52,7 @@ function Ficha({ t, onClose }) {
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.gestion_vip} onChange={set('gestion_vip')} disabled={ro} /> VIP manager: añade mesas/mapas VIP y lleva los promotores</label>
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.acceso_gestoria} onChange={set('acceso_gestoria')} disabled={ro} /> Gestoría: consulta los fichajes, horarios, bajas y ausencias de todos</label>
         {es.editaFichajes && <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.edita_fichajes} onChange={set('edita_fichajes')} disabled={ro} /> Puede añadir, corregir y borrar fichajes de cualquiera</label>}
+        {es.editaFichajes && <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.hace_recuento} onChange={set('hace_recuento')} disabled={ro} /> Hace el recuento de stock y lo envía a Marina</label>}
       </div>
       <label>Notas</label><textarea rows={2} value={v.notas || ''} onChange={set('notas')} disabled={ro} />
       {es.admin && <>
