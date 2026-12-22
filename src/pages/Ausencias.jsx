@@ -74,7 +74,7 @@ export default function Ausencias() {
   const [filtro, setFiltro] = useState({ texto: '', tipo: '' })
   const [edit, setEdit] = useState(null)
   const [err, setErr] = useState(null)
-  const { data: equipo } = useCarga(() => (es.admin ? q(supabase.from('trabajadores').select('id,nombre,apellidos,rol').neq('rol', 'gestoria').order('nombre')) : es.gestoria ? q(supabase.rpc('equipo')) : Promise.resolve([me])), [])
+  const { data: equipo } = useCarga(() => (es.admin ? q(supabase.from('trabajadores').select('id,nombre,apellidos,rol').order('nombre')) : es.gestoria ? q(supabase.rpc('equipo')) : Promise.resolve([me])), [])
   const { data, error, recargar } = useCarga(() => q(supabase.from('ausencias').select('*').order('desde', { ascending: false }).order('id', { ascending: false })), [])
   const tm = Object.fromEntries((equipo || []).map((t) => [t.id, t]))
   const lista = (data || []).filter((a) => (!filtro.tipo || a.tipo === filtro.tipo) && nombreCompleto(tm[a.trabajador_id]).toLowerCase().includes(filtro.texto.toLowerCase()))
@@ -87,7 +87,7 @@ export default function Ausencias() {
   }
   return (
     <>
-      <div className="fila entre"><h1>Bajas y ausencias</h1>{!es.gestoria && <button className="btn" onClick={() => setEdit({})}>+ Subir</button>}</div>
+      <div className="fila entre"><h1>Bajas y ausencias</h1>{me.rol !== 'externo' && <button className="btn" onClick={() => setEdit({})}>+ Subir</button>}</div>
       {!todos && <p className="mut">Sube aquí tus bajas médicas, justificantes del médico o ausencias. Llegan a dirección y a la gestoría.</p>}
       {todos && <div className="fila" style={{ marginBottom: '1rem' }}>
         <input placeholder="Buscar persona…" value={filtro.texto} onChange={(e) => setFiltro({ ...filtro, texto: e.target.value })} style={{ maxWidth: 260 }} />

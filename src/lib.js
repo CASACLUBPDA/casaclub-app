@@ -51,7 +51,7 @@ export const etiquetaPosicion = (pos, t) => (pos ? pos + (esSeguridad(pos) ? (t?
 
 export const ZONAS = [...Object.keys(CATEGORIAS), 'Shisha']
 export const PUNTOS_VENTA = ['Taquilla', 'Barra 1', 'Barra 2', 'Barra terraza', "Barra Tiffany's", 'VIP', 'Barra VIP terraza', 'Frankfurts', 'Shisha', 'Guardarropa', 'Online']
-export const ROLES = { directora: 'Dirección: acceso total', encargado: 'Encargado/a: personal, horarios, pedidos, proveedores, VIP', trabajador: 'Trabajador/a: lo suyo + horarios de todos', externo: 'Externo: fichaje y horarios', gestoria: 'Gestoría: solo ver fichajes, horarios y bajas/ausencias' }
+export const ROLES = { directora: 'Dirección: acceso total', encargado: 'Encargado/a: personal, horarios, pedidos, proveedores, VIP', trabajador: 'Trabajador/a: lo suyo + horarios de todos', externo: 'Externo: fichaje y horarios' }
 export const TIPOS_AUSENCIA = { baja_medica: 'Baja médica', justificante_medico: 'Justificante médico', ausencia: 'Ausencia' }
 export const TIPO_PAGO = { hora: 'Por hora', sesion: 'Por sesión', mensual: 'Mensual fijo' }
 
