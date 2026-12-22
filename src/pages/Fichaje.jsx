@@ -71,7 +71,7 @@ function TodosFichajes() {
   const [desde, setDesde] = useState(es.gestoria ? inicioMes() : isoDate(new Date(Date.now() - 2 * 864e5)))
   const [hasta, setHasta] = useState(hoyISO())
   const [edit, setEdit] = useState(null)
-  const { data: trab } = useCarga(() => (es.gestoria ? q(supabase.rpc('equipo')) : q(supabase.from('trabajadores').select('*').eq('activo', true).neq('rol', 'gestoria').order('nombre'))), [])
+  const { data: trab } = useCarga(() => (es.gestor ? q(supabase.from('trabajadores').select('*').eq('activo', true).order('nombre')) : q(supabase.rpc('equipo'))), [])
   const { data, recargar } = useCarga(async () => {
     const [a, b] = await Promise.all([
       q(supabase.from('fichajes').select('*').is('salida', null).order('entrada', { ascending: false })),
@@ -107,11 +107,11 @@ function TodosFichajes() {
 
 export default function Fichaje() {
   const { es } = useApp()
-  const [tab, setTab] = useState(es.gestor || es.gestoria ? 'todos' : 'mio')
+  const [tab, setTab] = useState(es.gestor ? 'todos' : 'mio')
   return (
     <>
       <h1>Fichaje</h1>
-      {es.gestor && <div className="tabs"><button className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Todo el equipo</button><button className={tab === 'mio' ? 'on' : ''} onClick={() => setTab('mio')}>Mi fichaje</button></div>}
+      {(es.gestor || es.gestoria) && <div className="tabs"><button className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Todo el equipo</button><button className={tab === 'mio' ? 'on' : ''} onClick={() => setTab('mio')}>Mi fichaje</button></div>}
       {tab === 'mio' ? <MisFichajes /> : <TodosFichajes />}
     </>
   )

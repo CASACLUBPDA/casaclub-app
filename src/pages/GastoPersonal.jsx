@@ -23,7 +23,7 @@ export default function GastoPersonal() {
   if (!data) return <h1>% Gasto de personal</h1>
   const tm = Object.fromEntries(data.trab.map((t) => [t.id, t]))
   const diasMes = new Date(desde.slice(0, 4), desde.slice(5, 7), 0).getDate()
-  const mensuales = data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && !['externo', 'gestoria'].includes(t.rol)).reduce((s, t) => s + n(t.precio), 0)
+  const mensuales = data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && t.rol !== 'externo').reduce((s, t) => s + n(t.precio), 0)
   const fact = data.cierres.reduce((s, c) => s + c.cierre_lineas.reduce((a, l) => a + importeLinea(l), 0), 0)
   const ext = data.facturas.reduce((s, f) => s + n(f.importe), 0)
   // Los externos (DJ, seguridad o limpieza externa) cuentan por su factura, no por fichajes
@@ -36,7 +36,7 @@ export default function GastoPersonal() {
   if (cerrado) data.periodo.nomina_lineas.forEach((l) => { porPersona[l.trabajador_id] = (porPersona[l.trabajador_id] || 0) + n(l.total) })
   else {
     fichP.forEach((f) => { porPersona[f.trabajador_id] = (porPersona[f.trabajador_id] || 0) + costeFichaje(f, tm[f.trabajador_id]) })
-    data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && !['externo', 'gestoria'].includes(t.rol)).forEach((t) => { porPersona[t.id] = (porPersona[t.id] || 0) + n(t.precio) })
+    data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && t.rol !== 'externo').forEach((t) => { porPersona[t.id] = (porPersona[t.id] || 0) + n(t.precio) })
   }
   // Con resumen de la gestoría: coste empresa de las nóminas + lo que se paga por encima del líquido de nómina
   const res = data.resumen

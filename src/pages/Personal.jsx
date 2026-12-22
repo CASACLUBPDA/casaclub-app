@@ -18,7 +18,6 @@ function Ficha({ t, onClose }) {
       const { id, user_id, created_at, ...row } = v
       row.email = row.email ? row.email.trim().toLowerCase() : null
       row.precio = Number(row.precio) || 0
-      if (row.rol === 'gestoria') Object.assign(row, { acceso_vip: false, gestion_vip: false, tipo_pago: 'hora', precio: 0, contrato: null })
       if (!row.nombre) throw new Error('Pon el nombre')
       let tid = id
       if (id) await q(supabase.from('trabajadores').update(row).eq('id', id)); else tid = (await q(supabase.from('trabajadores').insert(row).select()))[0].id
@@ -51,6 +50,7 @@ function Ficha({ t, onClose }) {
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.activo} onChange={set('activo')} disabled={ro} /> Activo</label>
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.acceso_vip} onChange={set('acceso_vip')} disabled={ro} /> Puede ver y hacer reservas VIP</label>
         <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.gestion_vip} onChange={set('gestion_vip')} disabled={ro} /> VIP manager: añade mesas/mapas VIP y lleva los promotores</label>
+        <label className="fila" style={{ color: 'var(--tinta)', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={!!v.acceso_gestoria} onChange={set('acceso_gestoria')} disabled={ro} /> Gestoría: consulta los fichajes, horarios, bajas y ausencias de todos</label>
       </div>
       <label>Notas</label><textarea rows={2} value={v.notas || ''} onChange={set('notas')} disabled={ro} />
       {es.admin && <>
@@ -87,14 +87,14 @@ export default function Personal() {
         <label className="fila" style={{ margin: 0, color: 'var(--tinta)' }}><input type="checkbox" style={{ width: 'auto' }} checked={f.activos} onChange={(e) => setF({ ...f, activos: e.target.checked })} /> Solo activos</label>
         <span className="mut">{lista.length} personas</span>
       </div>
-      {[['Plantilla', lista.filter((t) => !['externo', 'gestoria'].includes(t.rol))], ['Gestoría (solo consulta)', lista.filter((t) => t.rol === 'gestoria')], ['Externos (facturan: DJ, seguridad o limpieza externa…)', lista.filter((t) => t.rol === 'externo')]].map(([titulo, l]) => l.length > 0 && (
+      {[['Plantilla', lista.filter((t) => t.rol !== 'externo')], ['Externos (facturan: DJ, seguridad o limpieza externa…)', lista.filter((t) => t.rol === 'externo')]].map(([titulo, l]) => l.length > 0 && (
       <div key={titulo} className="card scroll">
         <h3>{titulo} <span className="mut" style={{ fontSize: '.85rem', fontWeight: 400 }}>· {l.length}</span></h3>
         <table className="tabla"><thead><tr><th>Nombre</th><th>Posición</th><th>Categoría</th>{es.admin && <th className="n">Tarifa</th>}<th>App</th></tr></thead>
           <tbody>{l.map((t) => <tr key={t.id} onClick={() => setEdit(t)} style={{ cursor: 'pointer', opacity: t.activo ? 1 : .5 }}>
             <td><strong>{nombreCompleto(t)}</strong><div className="mut">{t.email || 'sin email'}</div></td><td>{t.puesto}</td><td>{t.zona}{t.empresa && <div className="mut">{t.empresa}</div>}</td>
             {es.admin && <td className="n">{fmtEur(t.precio)}<div className="mut">{TIPO_PAGO[t.tipo_pago]}</div></td>}
-            <td>{t.user_id ? <span className="chip entregado">sí</span> : <span className="chip">no</span>} {t.rol === 'directora' || t.rol === 'encargado' ? <span className="chip">{ROLES[t.rol]?.split(':')[0]}</span> : null}</td></tr>)}</tbody></table>
+            <td>{t.user_id ? <span className="chip entregado">sí</span> : <span className="chip">no</span>} {t.rol === 'directora' || t.rol === 'encargado' ? <span className="chip">{ROLES[t.rol]?.split(':')[0]}</span> : null}{t.acceso_gestoria && <span className="chip">Gestoría</span>}</td></tr>)}</tbody></table>
       </div>))}
       {edit && <Ficha t={edit} onClose={(ok) => { setEdit(null); ok && recargar() }} />}
     </>
