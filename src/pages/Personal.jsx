@@ -75,24 +75,26 @@ export default function Personal() {
   const [f, setF] = useState({ texto: '', cat: '', activos: true })
   const [edit, setEdit] = useState(null)
   const { data, recargar } = useCarga(() => q(supabase.from('trabajadores').select('*').order('categoria').order('nombre')), [])
-  const cats = [...new Set((data || []).map((t) => t.categoria).filter(Boolean))]
-  const lista = (data || []).filter((t) => (!f.activos || t.activo) && (!f.cat || t.categoria === f.cat) && (nombreCompleto(t) + ' ' + t.puesto + ' ' + t.zona + ' ' + (t.empresa || '')).toLowerCase().includes(f.texto.toLowerCase()))
+  const cats = [...new Set((data || []).map((t) => t.zona).filter(Boolean))].sort()
+  const lista = (data || []).filter((t) => (!f.activos || t.activo) && (!f.cat || t.zona === f.cat) && (nombreCompleto(t) + ' ' + t.puesto + ' ' + t.zona + ' ' + (t.empresa || '')).toLowerCase().includes(f.texto.toLowerCase()))
   return (
     <>
-      <div className="fila entre"><h1>Personal</h1>{es.admin && <button className="btn" onClick={() => setEdit({})}>+ Trabajador</button>}</div>
+      <div className="fila entre"><h1>Personal</h1>{es.admin && <div className="fila"><button className="btn sec" onClick={() => setEdit({ rol: 'externo', contrato: 'Externo (factura)', tipo_pago: 'sesion' })}>+ Externo</button><button className="btn" onClick={() => setEdit({})}>+ Trabajador</button></div>}</div>
       <div className="fila" style={{ marginBottom: '1rem' }}>
         <input placeholder="Buscar…" value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} style={{ maxWidth: 260 }} />
         <select value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })} style={{ width: 'auto' }}><option value="">Todas las categorías</option>{cats.map((c) => <option key={c}>{c}</option>)}</select>
         <label className="fila" style={{ margin: 0, color: 'var(--tinta)' }}><input type="checkbox" style={{ width: 'auto' }} checked={f.activos} onChange={(e) => setF({ ...f, activos: e.target.checked })} /> Solo activos</label>
         <span className="mut">{lista.length} personas</span>
       </div>
-      <div className="card scroll">
-        <table className="tabla"><thead><tr><th>Nombre</th><th>Puesto</th><th>Zona</th><th>Categoría</th>{es.admin && <th className="n">Tarifa</th>}<th>App</th></tr></thead>
-          <tbody>{lista.map((t) => <tr key={t.id} onClick={() => setEdit(t)} style={{ cursor: 'pointer', opacity: t.activo ? 1 : .5 }}>
-            <td><strong>{nombreCompleto(t)}</strong><div className="mut">{t.email || 'sin email'}</div></td><td>{t.puesto}</td><td>{t.zona}</td><td>{t.categoria}{t.empresa && <div className="mut">{t.empresa}</div>}</td>
+      {[['Plantilla', lista.filter((t) => t.rol !== 'externo')], ['Externos (facturan: DJ, seguridad o limpieza externa…)', lista.filter((t) => t.rol === 'externo')]].map(([titulo, l]) => l.length > 0 && (
+      <div key={titulo} className="card scroll">
+        <h3>{titulo} <span className="mut" style={{ fontSize: '.85rem', fontWeight: 400 }}>· {l.length}</span></h3>
+        <table className="tabla"><thead><tr><th>Nombre</th><th>Posición</th><th>Categoría</th>{es.admin && <th className="n">Tarifa</th>}<th>App</th></tr></thead>
+          <tbody>{l.map((t) => <tr key={t.id} onClick={() => setEdit(t)} style={{ cursor: 'pointer', opacity: t.activo ? 1 : .5 }}>
+            <td><strong>{nombreCompleto(t)}</strong><div className="mut">{t.email || 'sin email'}</div></td><td>{t.puesto}</td><td>{t.zona}{t.empresa && <div className="mut">{t.empresa}</div>}</td>
             {es.admin && <td className="n">{fmtEur(t.precio)}<div className="mut">{TIPO_PAGO[t.tipo_pago]}</div></td>}
-            <td>{t.user_id ? <span className="chip entregado">sí</span> : <span className="chip">no</span>} {t.rol !== 'trabajador' && <span className="chip">{ROLES[t.rol]?.split(':')[0]}</span>}</td></tr>)}</tbody></table>
-      </div>
+            <td>{t.user_id ? <span className="chip entregado">sí</span> : <span className="chip">no</span>} {t.rol === 'directora' || t.rol === 'encargado' ? <span className="chip">{ROLES[t.rol]?.split(':')[0]}</span> : null}</td></tr>)}</tbody></table>
+      </div>))}
       {edit && <Ficha t={edit} onClose={(ok) => { setEdit(null); ok && recargar() }} />}
     </>
   )
