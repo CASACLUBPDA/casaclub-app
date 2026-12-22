@@ -19,6 +19,7 @@ import Promotores from './pages/Promotores'
 import Proveedores from './pages/Proveedores'
 import Perfil from './pages/Perfil'
 import Avisos from './pages/Avisos'
+import Festivos from './pages/Festivos'
 import Ausencias from './pages/Ausencias'
 
 const MENU = [
@@ -35,6 +36,7 @@ const MENU = [
   { sep: 'Dirección', ver: (m) => ['directora', 'encargado'].includes(m.rol) || m.gestion_vip },
   { to: '/facturacion', label: 'Facturación', i: '📊', ver: (m) => m.rol === 'directora' },
   { to: '/gasto-personal', label: '% Gasto personal', i: '📉', ver: (m) => m.rol === 'directora' },
+  { to: '/festivos', label: 'Festivos y pluses', i: '🎆', ver: (m) => m.rol === 'directora' || m.edita_fichajes },
   { to: '/personal', label: 'Personal', i: '👥', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
   { to: '/proveedores', label: 'Proveedores', i: '🚚', ver: (m) => ['directora', 'encargado'].includes(m.rol) },
   { to: '/promotores', label: 'Promotores', i: '📣', ver: (m) => m.rol === 'directora' || m.gestion_vip },
@@ -135,6 +137,7 @@ export default function App() {
             {es.gestor && <Route path="/proveedores" element={<Proveedores />} />}
             {es.vipManager && <Route path="/promotores" element={<Promotores />} />}
             {es.admin && <Route path="/avisos" element={<Avisos />} />}
+            {(es.admin || es.editaFichajes) && <Route path="/festivos" element={<Festivos />} />}
             <Route path="/perfil" element={<Perfil />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>

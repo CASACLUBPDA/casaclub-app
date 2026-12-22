@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useCarga, Modal, Error, Kpi, Vacio } from '../ui'
-import { fmtEur, fmtFecha, fmtPct, q, importeLinea, inicioMes, finMes, lunesDe, isoDate, costeFichaje, mesLargo } from '../lib'
+import { fmtEur, fmtFecha, fmtPct, q, importeLinea, inicioMes, finMes, lunesDe, isoDate, costeFichaje, plusFestivo, cargarFestivos, mesLargo } from '../lib'
 
 const n = (v) => Number(v) || 0
 
@@ -10,15 +10,16 @@ export default function GastoPersonal() {
   const [edit, setEdit] = useState(null); const [err, setErr] = useState(null)
   const desde = mes + '-01', hasta = finMes(new Date(desde + 'T12:00:00'))
   const { data, recargar } = useCarga(async () => {
-    const [cierres, facturas, periodo, resumen, trab, fich] = await Promise.all([
+    const [cierres, facturas, periodo, resumen, trab, fich, fest] = await Promise.all([
       q(supabase.from('cierres').select('fecha, cierre_lineas(total,sistema)').gte('fecha', desde).lte('fecha', hasta)),
       q(supabase.from('facturas_externas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha')),
       q(supabase.from('periodos_nomina').select('*, nomina_lineas(total, trabajador_id)').eq('mes', desde).maybeSingle()),
       q(supabase.from('nominas_resumen').select('*').eq('mes', desde).maybeSingle()),
       q(supabase.from('trabajadores').select('*')),
       q(supabase.from('fichajes').select('*').not('salida', 'is', null).gte('entrada', desde + 'T06:00:00').lte('entrada', isoDate(new Date(new Date(hasta + 'T12:00:00').getTime() + 864e5)) + 'T06:00:00')),
+      cargarFestivos(),
     ])
-    return { cierres, facturas, periodo, resumen, trab, fich }
+    return { cierres, facturas, periodo, resumen, trab, fich, fest }
   }, [mes])
   if (!data) return <h1>% Gasto de personal</h1>
   const tm = Object.fromEntries(data.trab.map((t) => [t.id, t]))
@@ -28,14 +29,14 @@ export default function GastoPersonal() {
   const ext = data.facturas.reduce((s, f) => s + n(f.importe), 0)
   // Los externos (DJ, seguridad o limpieza externa) cuentan por su factura, no por fichajes
   const fichP = data.fich.filter((f) => tm[f.trabajador_id]?.rol !== 'externo')
-  const estFich = fichP.reduce((s, f) => s + costeFichaje(f, tm[f.trabajador_id]), 0)
+  const estFich = fichP.reduce((s, f) => s + (costeFichaje(f, tm[f.trabajador_id]) + plusFestivo(f, tm[f.trabajador_id], data.fest)), 0)
   const cerrado = data.periodo?.cerrado
   const pagosApp = cerrado ? data.periodo.nomina_lineas.reduce((s, l) => s + n(l.total), 0) : estFich + mensuales
   // Lo que la app calcula que cobra cada persona (horas × tarifa, sesiones o sueldo fijo)
   const porPersona = {}
   if (cerrado) data.periodo.nomina_lineas.forEach((l) => { porPersona[l.trabajador_id] = (porPersona[l.trabajador_id] || 0) + n(l.total) })
   else {
-    fichP.forEach((f) => { porPersona[f.trabajador_id] = (porPersona[f.trabajador_id] || 0) + costeFichaje(f, tm[f.trabajador_id]) })
+    fichP.forEach((f) => { porPersona[f.trabajador_id] = (porPersona[f.trabajador_id] || 0) + (costeFichaje(f, tm[f.trabajador_id]) + plusFestivo(f, tm[f.trabajador_id], data.fest)) })
     data.trab.filter((t) => t.activo && t.tipo_pago === 'mensual' && t.rol !== 'externo').forEach((t) => { porPersona[t.id] = (porPersona[t.id] || 0) + n(t.precio) })
   }
   // Con resumen de la gestoría: coste empresa de las nóminas + lo que se paga por encima del líquido de nómina
@@ -48,7 +49,7 @@ export default function GastoPersonal() {
   const semanas = {}
   const key = (d) => lunesDe(new Date(d))
   data.cierres.forEach((c) => { const k = key(c.fecha + 'T12:00:00'); (semanas[k] ||= { f: 0, p: 0, e: 0 }).f += c.cierre_lineas.reduce((a, l) => a + importeLinea(l), 0) })
-  fichP.forEach((f) => { const d = new Date(f.entrada); d.setHours(d.getHours() - 8); const k = key(d); (semanas[k] ||= { f: 0, p: 0, e: 0 }).p += costeFichaje(f, tm[f.trabajador_id]) })
+  fichP.forEach((f) => { const d = new Date(f.entrada); d.setHours(d.getHours() - 8); const k = key(d); (semanas[k] ||= { f: 0, p: 0, e: 0 }).p += (costeFichaje(f, tm[f.trabajador_id]) + plusFestivo(f, tm[f.trabajador_id], data.fest)) })
   data.facturas.forEach((f) => { const k = key(f.fecha + 'T12:00:00'); (semanas[k] ||= { f: 0, p: 0, e: 0 }).e += n(f.importe) })
   // en meses cerrados sin fichajes (datos importados), repartimos la nómina por facturación
   const sinFich = (cerrado && estFich === 0) || !!res

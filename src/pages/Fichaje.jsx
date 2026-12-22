@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Modal, Kpi, Error, Vacio } from '../ui'
 import FicharBoton from './FicharBoton'
-import { fmtFecha, fmtHora, fmtEur, fmtNum, horasEntre, costeFichaje, q, hoyISO, isoDate, inicioMes, nombreCompleto } from '../lib'
+import { fmtFecha, fmtHora, fmtEur, fmtNum, horasEntre, costeFichaje, plusFestivo, cargarFestivos, q, hoyISO, isoDate, inicioMes, nombreCompleto } from '../lib'
 
 function MisFichajes() {
   const { me } = useApp()
   const { data, recargar } = useCarga(() => q(supabase.from('fichajes').select('*').eq('trabajador_id', me.id).is('periodo_id', null).order('entrada', { ascending: false })), [me.id])
   const horas = (data || []).reduce((s, f) => s + horasEntre(f.entrada, f.salida), 0)
   const ses = (data || []).filter((f) => f.salida).reduce((s, f) => s + Number(f.sesiones), 0)
-  const importe = (data || []).filter((f) => f.salida).reduce((s, f) => s + costeFichaje(f, me), 0)
+  const { data: fest } = useCarga(() => cargarFestivos(), [])
+  const plus = (data || []).reduce((s, f) => s + plusFestivo(f, me, fest), 0)
+  const importe = (data || []).filter((f) => f.salida).reduce((s, f) => s + costeFichaje(f, me), 0) + plus
   return (
     <>
       <div className="grid g2">
@@ -17,7 +19,7 @@ function MisFichajes() {
         <div className="grid g2" style={{ alignContent: 'start' }}>
           <Kpi label="Horas este mes" value={fmtNum(horas, 1)} sub="Desde el último cierre de nóminas" />
           {me.tipo_pago === 'sesion' ? <Kpi label="Sesiones" value={fmtNum(ses, 1)} /> : null}
-          {me.tipo_pago !== 'mensual' && <Kpi label="Importe estimado" value={fmtEur(importe)} sub="Orientativo, la nómina final la cierra dirección" />}
+          {me.tipo_pago !== 'mensual' && <Kpi label="Importe estimado" value={fmtEur(importe)} sub={(plus ? `Incluye ${fmtEur(plus)} de plus festivo. ` : '') + 'Orientativo, la nómina final la cierra dirección'} />}
         </div>
       </div>
       <div className="card scroll">
@@ -32,12 +34,12 @@ function MisFichajes() {
 
 function FichajeForm({ fichaje, trabajadores, onClose }) {
   const loc = (d) => (d ? isoDate(d) + 'T' + new Date(d).toTimeString().slice(0, 5) : '')
-  const [v, setV] = useState({ trabajador_id: fichaje?.trabajador_id || '', entrada: loc(fichaje?.entrada) || hoyISO() + 'T23:30', salida: loc(fichaje?.salida), sesiones: fichaje?.sesiones ?? 1, nota: fichaje?.nota || '' })
+  const [v, setV] = useState({ trabajador_id: fichaje?.trabajador_id || '', entrada: loc(fichaje?.entrada) || hoyISO() + 'T23:30', salida: loc(fichaje?.salida), sesiones: fichaje?.sesiones ?? 1, nota: fichaje?.nota || '', plus_manual: fichaje?.plus_manual ?? '' })
   const [err, setErr] = useState(null)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
   async function guardar() {
     try {
-      const row = { trabajador_id: Number(v.trabajador_id), entrada: new Date(v.entrada).toISOString(), salida: v.salida ? new Date(v.salida).toISOString() : null, sesiones: Number(v.sesiones) || 1, nota: v.nota || null, manual: true }
+      const row = { trabajador_id: Number(v.trabajador_id), entrada: new Date(v.entrada).toISOString(), salida: v.salida ? new Date(v.salida).toISOString() : null, sesiones: Number(v.sesiones) || 1, nota: v.nota || null, manual: true, plus_manual: v.plus_manual === '' || v.plus_manual === null ? null : Number(String(v.plus_manual).replace(',', '.')) }
       if (!row.trabajador_id) throw new Error('Elige un trabajador')
       if (fichaje?.id) await q(supabase.from('fichajes').update(row).eq('id', fichaje.id)); else await q(supabase.from('fichajes').insert(row))
       onClose(true)
@@ -50,6 +52,8 @@ function FichajeForm({ fichaje, trabajadores, onClose }) {
       <select value={v.trabajador_id} onChange={set('trabajador_id')}><option value="">—</option>{trabajadores.map((t) => <option key={t.id} value={t.id}>{nombreCompleto(t)}</option>)}</select>
       <div className="grid g2"><div><label>Entrada</label><input type="datetime-local" value={v.entrada} onChange={set('entrada')} /></div><div><label>Salida</label><input type="datetime-local" value={v.salida} onChange={set('salida')} /></div></div>
       <div className="grid g2"><div><label>Sesiones (para quien cobra por sesión)</label><input type="number" step="0.1" value={v.sesiones} onChange={set('sesiones')} /></div><div><label>Nota</label><input value={v.nota} onChange={set('nota')} /></div></div>
+      <label>Plus de este turno (€)</label><input type="number" step="0.01" value={v.plus_manual} onChange={set('plus_manual')} placeholder="Vacío = lo que diga Festivos y pluses" />
+      <div className="mut" style={{ fontSize: '.8rem' }}>Solo si quieres cambiar el plus de este turno en concreto. 0 = sin plus.</div>
       <Error msg={err} />
       <div className="fila" style={{ marginTop: '1rem' }}><button className="btn" onClick={guardar}>Guardar</button>{fichaje?.id && <button className="btn rojo" onClick={borrar}>Borrar</button>}</div>
     </Modal>
@@ -79,12 +83,13 @@ function TodosFichajes() {
     ])
     return [...a, ...b]
   }, [desde, hasta])
+  const { data: fest } = useCarga(() => cargarFestivos(), [data])
   const tmap = Object.fromEntries((trab || []).map((t) => [t.id, t]))
   const dentro = (data || []).filter((f) => !f.salida)
   const resto = (data || []).filter((f) => f.salida)
   const fila = (f) => { const t = tmap[f.trabajador_id]; return (
     <tr key={f.id}><td>{nombreCompleto(t)}<div className="mut">{t?.zona}{t?.empresa ? ' · ' + t.empresa : ''}</div></td><td>{fmtFecha(f.entrada)}</td><td>{fmtHora(f.entrada)}</td><td>{f.salida ? fmtHora(f.salida) : <span className="chip pendiente">dentro</span>}</td>
-      <td className="n">{fmtNum(horasEntre(f.entrada, f.salida || new Date()), 2)}</td>{es.admin && <td className="n">{fmtEur(costeFichaje({ ...f, salida: f.salida || new Date() }, t))}</td>}
+      <td className="n">{fmtNum(horasEntre(f.entrada, f.salida || new Date()), 2)}</td>{es.admin && <td className="n">{fmtEur(costeFichaje({ ...f, salida: f.salida || new Date() }, t))}{plusFestivo(f, t, fest) ? <div><span className="chip entregado">+{fmtEur(plusFestivo(f, t, fest))} plus</span></div> : null}</td>}
       {es.editaFichajes && <td><button className="btn sec peq" onClick={() => setEdit(f)} disabled={!!f.periodo_id} title={f.periodo_id ? 'Mes ya cerrado' : ''}>Editar</button></td>}</tr>) }
   return (
     <>

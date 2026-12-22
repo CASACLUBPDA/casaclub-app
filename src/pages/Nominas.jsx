@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { useApp, useCarga, Error, Vacio, Kpi } from '../ui'
-import { fmtEur, fmtNum, mesLargo, q, horasEntre, costeFichaje, nombreCompleto, TIPO_PAGO, inicioMes } from '../lib'
+import { fmtEur, fmtNum, mesLargo, q, horasEntre, costeFichaje, plusFestivo, cargarFestivos, nombreCompleto, TIPO_PAGO, inicioMes } from '../lib'
 import { leerPaginas, leerResumen, nominasPorPagina, separarPaginas, buscarTrabajador, normalizar } from '../pdfNominas'
 
 async function abrirPdf(path) {
@@ -33,16 +33,18 @@ function MesEnCurso() {
   const [mes, setMes] = useState(inicioMes().slice(0, 7))
   const [msg, setMsg] = useState(null); const [err, setErr] = useState(null)
   const { data, recargar } = useCarga(async () => {
-    const [trab, fich] = await Promise.all([
+    const [trab, fich, fest] = await Promise.all([
       q(supabase.from('trabajadores').select('*').eq('activo', true).neq('rol', 'externo').order('nombre')),
       q(supabase.from('fichajes').select('*').is('periodo_id', null).not('salida', 'is', null)),
+      cargarFestivos(),
     ])
     const filas = trab.map((t) => {
       const fs = fich.filter((f) => f.trabajador_id === t.id)
       const horas = fs.reduce((s, f) => s + horasEntre(f.entrada, f.salida), 0)
       const ses = fs.reduce((s, f) => s + Number(f.sesiones), 0)
       const imp = t.tipo_pago === 'mensual' ? Number(t.precio) : fs.reduce((s, f) => s + costeFichaje(f, t), 0)
-      return { t, n: fs.length, horas, ses, imp }
+      const plus = fs.reduce((s, f) => s + plusFestivo(f, t, fest), 0)
+      return { t, n: fs.length, horas, ses, imp: imp + plus, plus }
     }).filter((r) => r.n > 0 || (r.t.tipo_pago === 'mensual' && r.t.precio > 0))
     return filas
   }, [])
@@ -64,9 +66,9 @@ function MesEnCurso() {
       <div className="card scroll">
         <h3>Contador actual (desde el último cierre)</h3>
         {data?.length === 0 ? <Vacio>Nadie ha fichado desde el último cierre.</Vacio> :
-          <table className="tabla"><thead><tr><th>Trabajador</th><th>Zona</th><th>Tarifa</th><th className="n">Turnos</th><th className="n">Horas</th><th className="n">Sesiones</th><th className="n">Importe</th></tr></thead>
-            <tbody>{data?.map((r) => <tr key={r.t.id}><td>{nombreCompleto(r.t)}</td><td>{r.t.zona}</td><td>{fmtEur(r.t.precio)} <span className="mut">{TIPO_PAGO[r.t.tipo_pago]}</span></td><td className="n">{r.n}</td><td className="n">{fmtNum(r.horas, 2)}</td><td className="n">{r.t.tipo_pago === 'sesion' ? fmtNum(r.ses, 1) : ''}</td><td className="n">{fmtEur(r.imp)}</td></tr>)}
-              <tr className="tot"><td colSpan={6}>Total</td><td className="n">{fmtEur(total)}</td></tr></tbody></table>}
+          <table className="tabla"><thead><tr><th>Trabajador</th><th>Zona</th><th>Tarifa</th><th className="n">Turnos</th><th className="n">Horas</th><th className="n">Sesiones</th><th className="n">Plus festivo</th><th className="n">Importe</th></tr></thead>
+            <tbody>{data?.map((r) => <tr key={r.t.id}><td>{nombreCompleto(r.t)}</td><td>{r.t.zona}</td><td>{fmtEur(r.t.precio)} <span className="mut">{TIPO_PAGO[r.t.tipo_pago]}</span></td><td className="n">{r.n}</td><td className="n">{fmtNum(r.horas, 2)}</td><td className="n">{r.t.tipo_pago === 'sesion' ? fmtNum(r.ses, 1) : ''}</td><td className="n">{r.plus ? fmtEur(r.plus) : ''}</td><td className="n">{fmtEur(r.imp)}</td></tr>)}
+              <tr className="tot"><td colSpan={7}>Total</td><td className="n">{fmtEur(total)}</td></tr></tbody></table>}
       </div>
     </>
   )
@@ -85,8 +87,8 @@ function Cerrados() {
         <div key={p.id}>
           <div className="fila entre" style={{ padding: '.5rem 0', borderBottom: '1px solid var(--linea)', cursor: 'pointer' }} onClick={() => setAbierto(abierto === p.id ? null : p.id)}>
             <strong>{mesLargo(p.mes)}</strong><span>{fmtEur(p.nomina_lineas.reduce((s, l) => s + Number(l.total), 0))} · {p.nomina_lineas.length} personas {abierto === p.id ? '▲' : '▼'}</span></div>
-          {abierto === p.id && lineas && <table className="tabla"><thead><tr><th>Nombre</th><th className="n">Horas</th><th className="n">Sesiones</th><th className="n">Importe</th><th className="n">Extras / ajustes</th><th className="n">Total</th></tr></thead>
-            <tbody>{lineas.map((l) => <tr key={l.id}><td>{l.nombre}</td><td className="n">{fmtNum(l.horas, 2)}</td><td className="n">{fmtNum(l.sesiones, 1)}</td><td className="n">{fmtEur(l.importe)}</td>
+          {abierto === p.id && lineas && <table className="tabla"><thead><tr><th>Nombre</th><th className="n">Horas</th><th className="n">Sesiones</th><th className="n">Importe</th><th className="n">Plus festivo</th><th className="n">Extras / ajustes</th><th className="n">Total</th></tr></thead>
+            <tbody>{lineas.map((l) => <tr key={l.id}><td>{l.nombre}</td><td className="n">{fmtNum(l.horas, 2)}</td><td className="n">{fmtNum(l.sesiones, 1)}</td><td className="n">{fmtEur(l.importe)}</td><td className="n">{Number(l.plus_festivo) ? fmtEur(l.plus_festivo) : ''}</td>
               <td className="n"><input type="number" step="0.01" defaultValue={l.extras} onBlur={(e) => Number(e.target.value) !== Number(l.extras) && extras(l, e.target.value)} style={{ width: 100, textAlign: 'right' }} /></td><td className="n">{fmtEur(l.total)}</td></tr>)}</tbody></table>}
         </div>))}
     </div>

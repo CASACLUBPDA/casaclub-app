@@ -84,6 +84,31 @@ export function costeFichaje(f, t) {
   return 0
 }
 
+// Noche a la que pertenece un turno (hasta las 10:00 cuenta la noche anterior), en hora de Madrid
+export function nocheDe(ts) {
+  const d = new Date(new Date(ts).getTime() - 10 * 3600e3)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(d)
+}
+
+// Plus de festivo de un fichaje. fest = { dias: {fecha: festivo}, tarifas: {'fecha|trabajador': tarifa} }
+export function plusFestivo(f, t, fest) {
+  if (!t || !f) return 0
+  if (f.plus_manual !== null && f.plus_manual !== undefined) return Number(f.plus_manual)
+  if (!f.salida || !fest) return 0
+  const fecha = nocheDe(f.entrada), dia = fest.dias[fecha]
+  if (!dia) return 0
+  const r = fest.tarifas[fecha + '|' + t.id] || dia
+  if (r.tipo === 'fijo') return Number(r.valor)
+  return Math.round((Number(r.valor) - 1) * costeFichaje(f, t) * 100) / 100
+}
+
+export async function cargarFestivos() {
+  const [d, ta] = await Promise.all([supabase.from('festivos').select('*'), supabase.from('festivo_tarifas').select('*')])
+  return { dias: Object.fromEntries((d.data || []).map((x) => [x.fecha, x])), tarifas: Object.fromEntries((ta.data || []).map((x) => [x.fecha + '|' + x.trabajador_id, x])) }
+}
+
+export const fmtTarifa = (r) => (!r ? 'Normal' : r.tipo === 'fijo' ? '+' + Number(r.valor).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : Number(r.valor) === 1 ? 'Normal' : '×' + Number(r.valor).toLocaleString('es-ES'))
+
 export async function q(promise) {
   const { data, error } = await promise
   if (error) { console.error(error); throw new Error(traducirError(error.message)) }
